@@ -82,6 +82,15 @@ export default function Dashboard({ parts, transactions, logs, setPage, setSelec
     }
   }, [someFilteredSelected]);
 
+  // Drop selections that a filter change has hidden, so "Restock N Selected" never includes unseen rows.
+  useEffect(() => {
+    setSelectedWatchlistItems(prev => {
+      const validIds = new Set(filteredLowStockItems.map(p => p.id));
+      const next = new Set([...prev].filter(id => validIds.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [filteredLowStockItems]);
+
   const salesKpis = useMemo(() => {
     const range = resolvePeriod('7d');
     const current = inRange(transactions, range.start, range.end);
