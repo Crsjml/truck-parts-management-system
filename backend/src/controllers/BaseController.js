@@ -8,7 +8,7 @@ export class BaseController {
 
     // Zod validation error
     if (error && error.name === 'ZodError') {
-      return res.status(400).json({ msg: 'Validation failed', details: error.errors });
+      return res.status(400).json({ msg: 'Validation failed', details: error.issues ?? error.errors });
     }
 
     // Respect custom status codes thrown by services (404, 409, 400, etc.)
