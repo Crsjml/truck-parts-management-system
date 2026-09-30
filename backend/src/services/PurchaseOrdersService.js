@@ -1,6 +1,7 @@
 // backend/src/services/PurchaseOrdersService.js
 import purchaseOrdersRepository from '../repositories/PurchaseOrdersRepository.js';
 import { dateKey, nextDocNumber } from '../utils/recordFormats.js';
+import { retryOnUniqueViolation } from '../utils/invoiceNumbers.js';
 
 export const PAYMENT_DUE_SOON_DAYS = 7;
 
@@ -107,30 +108,22 @@ class PurchaseOrdersService {
 
     const calculated = calculatePurchaseItems(items);
 
-    const MAX_PO_NUMBER_ATTEMPTS = 5;
-    for (let attempt = 1; attempt <= MAX_PO_NUMBER_ATTEMPTS; attempt++) {
+    return retryOnUniqueViolation('poNumber', async () => {
       const poNumber = await this.generatePONumber();
-      try {
-        return await purchaseOrdersRepository.create({
-          poNumber,
-          supplierId: supplier,
-          totalAmount: calculated.totalAmount,
-          expectedDeliveryDate: parseOptionalDate(expectedDeliveryDate, 'Expected delivery date'),
-          paymentDueDate: parseOptionalDate(paymentDueDate, 'Payment deadline'),
-          notes: notes?.trim() || '',
-          sourceRfq: sourceRfq?.trim() || '',
-          createdBy: createdBy?.trim() || 'Admin',
-          items: {
-            create: calculated.items
-          }
-        });
-      } catch (error) {
-        const isPoNumberCollision = error.code === 'P2002' && error.meta?.target?.includes('poNumber');
-        if (!isPoNumberCollision || attempt === MAX_PO_NUMBER_ATTEMPTS) {
-          throw error;
+      return purchaseOrdersRepository.create({
+        poNumber,
+        supplierId: supplier,
+        totalAmount: calculated.totalAmount,
+        expectedDeliveryDate: parseOptionalDate(expectedDeliveryDate, 'Expected delivery date'),
+        paymentDueDate: parseOptionalDate(paymentDueDate, 'Payment deadline'),
+        notes: notes?.trim() || '',
+        sourceRfq: sourceRfq?.trim() || '',
+        createdBy: createdBy?.trim() || 'Admin',
+        items: {
+          create: calculated.items
         }
-      }
-    }
+      });
+    });
   }
 
   async updatePOStatus(id, status) {
