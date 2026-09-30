@@ -44,7 +44,10 @@ export default function PosReceipt({ tx, formatCurrency }) {
           <tbody>
             {tx.items?.map((item, idx) => (
               <tr key={idx}>
-                <td className="py-1 pr-1 truncate max-w-[40mm]">{safe(item.name)}</td>
+                <td className="py-1 pr-1 truncate max-w-[40mm]">
+                  {safe(item.name)}
+                  {item.sku && <span className="block text-[9px]">{safe(item.sku)}</span>}
+                </td>
                 <td className="text-center py-1">{item.quantity}</td>
                 <td className="text-right py-1">{formatCurrency(item.price * item.quantity)}</td>
               </tr>
