@@ -69,9 +69,16 @@ export default function CartDrawer({
               </div>
               <div className="flex flex-col items-end gap-2">
                 <div className="flex items-center gap-1.5 rounded-xl border border-border/60 bg-background/80 p-0.5">
-                  <button onClick={() => updateCartQuantity(item.id, -1, item.stock)} aria-label={`Decrease quantity of ${item.name}`} className="p-1 hover:bg-secondary rounded-lg text-muted-foreground hover:text-foreground transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Minus weight="bold" className="w-3 h-3" aria-hidden="true"/></button>
+                  <button onClick={() => updateCartQuantity(item.id, -1)} aria-label={`Decrease quantity of ${item.name}`} className="p-1 hover:bg-secondary rounded-lg text-muted-foreground hover:text-foreground transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Minus weight="bold" className="w-3 h-3" aria-hidden="true"/></button>
                   <span aria-live="polite" className="text-xs font-bold w-4 text-center tabular-nums">{item.quantity}</span>
-                  <button onClick={() => updateCartQuantity(item.id, 1, item.stock)} aria-label={`Increase quantity of ${item.name}`} className="p-1 hover:bg-secondary rounded-lg text-muted-foreground hover:text-foreground transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Plus weight="bold" className="w-3 h-3" aria-hidden="true"/></button>
+                  <button
+                    onClick={() => updateCartQuantity(item.id, 1)}
+                    disabled={item.quantity >= item.availableStock}
+                    aria-label={`Increase quantity of ${item.name}`}
+                    className="p-1 hover:bg-secondary rounded-lg text-muted-foreground hover:text-foreground transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Plus weight="bold" className="w-3 h-3" aria-hidden="true" />
+                  </button>
                 </div>
                 <button onClick={() => removeFromCart(item.id)} aria-label={`Remove ${item.name} from cart`} className="text-muted-foreground hover:text-red-500 transition-colors text-xs flex items-center gap-1 font-semibold opacity-0 group-hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:opacity-100 rounded">
                   <Trash weight="bold" className="w-3.5 h-3.5" aria-hidden="true" /> Remove

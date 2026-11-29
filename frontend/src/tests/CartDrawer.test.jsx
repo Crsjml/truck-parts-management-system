@@ -12,14 +12,14 @@ vi.mock('../context/SettingsContext', () => ({
 
 import CartDrawer from '../components/CartDrawer';
 
-const cart = [{ id: '1', name: 'Brake Pad', price: 1000, quantity: 2, stock: 5 }];
+const brakePad = { id: '1', name: 'Brake Pad', price: 1000, quantity: 2, stock: 5, availableStock: 5 };
 
-const renderCart = () =>
+const renderCart = (item = brakePad) =>
   render(
     <CartDrawer
       isCartOpen
       setIsCartOpen={() => {}}
-      cart={cart}
+      cart={[item]}
       cartTotalItems={2}
       cartTotalAmount={2000}
       updateCartQuantity={() => {}}
@@ -51,5 +51,18 @@ describe('CartDrawer pricing', () => {
     const matches = screen.getAllByText(/PHP 2,?300\.00/);
     const liveMatch = matches.find((el) => el.getAttribute('aria-live') === 'polite');
     expect(liveMatch).toBeTruthy();
+  });
+});
+
+describe('CartDrawer quantity controls', () => {
+  it('disables adding at the available-stock limit and still allows reducing quantity', () => {
+    renderCart({ ...brakePad, reservedStock: 3, availableStock: 2 });
+    expect(screen.getByRole('button', { name: 'Increase quantity of Brake Pad' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Decrease quantity of Brake Pad' })).toBeEnabled();
+  });
+
+  it('allows adding when more stock is available', () => {
+    renderCart();
+    expect(screen.getByRole('button', { name: 'Increase quantity of Brake Pad' })).toBeEnabled();
   });
 });

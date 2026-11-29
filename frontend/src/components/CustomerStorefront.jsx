@@ -295,6 +295,11 @@ export default function CustomerStorefront({
   const cartTotalAmount = cart.reduce((total, item) => total + (item.price * item.quantity), 0);
   const cartTotalItems = cart.reduce((total, item) => total + item.quantity, 0);
 
+  const getCartItemAvailableStock = (item) => {
+    const part = parts.find(part => part.id === item.id) ?? item;
+    return Math.max(0, part.stock - (part.reservedStock || 0));
+  };
+
   const addToCart = (part, quantity = 1) => {
     const availableStock = part.stock - (part.reservedStock || 0);
     const existing = cart.find(item => item.id === part.id);
@@ -377,11 +382,11 @@ export default function CustomerStorefront({
     }
   };
 
-  const updateCartQuantity = (partId, delta, stock) => {
+  const updateCartQuantity = (partId, delta) => {
     setCart(prev => prev.map(item => {
       if (item.id === partId) {
         const newQty = item.quantity + delta;
-        if (newQty > 0 && newQty <= stock) {
+        if (newQty > 0 && (delta < 0 || newQty <= getCartItemAvailableStock(item))) {
           return { ...item, quantity: newQty };
         }
       }
@@ -911,7 +916,7 @@ export default function CustomerStorefront({
         isCartOpen={isCartOpen}
         setIsCartOpen={setIsCartOpen}
         triggerRef={cartTriggerRef}
-        cart={cart}
+        cart={cart.map(item => ({ ...item, availableStock: getCartItemAvailableStock(item) }))}
         cartTotalItems={cartTotalItems}
         cartTotalAmount={cartTotalAmount}
         updateCartQuantity={updateCartQuantity}
