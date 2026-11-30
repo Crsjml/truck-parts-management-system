@@ -4,7 +4,7 @@
 // uses on screen (computeKpis, dayPaymentMix, orderStatusBreakdown) so the
 // exported figures can never drift from what's displayed for the selected day.
 import {
-  jsPDF, safe, masthead, paginate, sectionLabel, openTable, ensureSpace, totalCell, qty,
+  jsPDF, safe, masthead, paginate, sectionLabel, openTable, ensureSpace, totalCell, fmtQty,
   formatMoney, formatDate, formatDateTime, INK, INK_2, RULE, MARGIN
 } from './pdf/reportPdfKit';
 import { inRange, isRevenueTransaction, computeKpis, orderStatusBreakdown, dayPaymentMix } from './salesAnalytics';
@@ -19,6 +19,13 @@ function dayBounds(selectedDate) {
   const prevStart = new Date(start.getTime() - 864e5);
   const prevEnd = new Date(end.getTime() - 864e5);
   return { start, end, prevStart, prevEnd };
+}
+
+// normalizeOrderStatus labels known enums; others arrive raw (PENDING,
+// PARTIALLY_RECEIVED) and are title-cased to match.
+function statusLabel(name) {
+  const s = safe(name, 40);
+  return s === s.toUpperCase() ? s.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : s;
 }
 
 function sumUnits(transactions) {
@@ -96,15 +103,18 @@ function mixTables(doc, s, startY, formatCurrency) {
     body: s.paymentMix.length
       ? s.paymentMix.map((m) => [safe(m.label, 40), formatCurrency(m.amount), `${m.percentage.toFixed(1)}%`])
       : [['No payment data', '', '']],
-    foot: [[{ content: 'TOTAL', bold: true }, totalCell(formatCurrency(s.kpis.revenue), 'double', true), totalCell('100.0%', 'double', true)]]
+    // no payments: 100.0% over nothing would mislead, so the TOTAL row is omitted
+    foot: s.paymentMix.length
+      ? [[{ content: 'TOTAL', bold: true }, totalCell(formatCurrency(s.kpis.revenue), 'double', true), totalCell('100.0%', 'double', true)]]
+      : []
   });
   sectionLabel(doc, 'Order Status', HALF_SPLIT, startY - 2);
   const statusTotal = s.orderStatuses.reduce((sum, o) => sum + (o.count || 0), 0);
   openTable(doc, {
     startY, margin: { left: HALF_SPLIT },
     columns: [{ head: 'ORDER\nSTATUS' }, { head: 'COUNT', align: 'right', mono: true, width: 20 }],
-    body: s.orderStatuses.length ? s.orderStatuses.map((o) => [safe(o.name, 40), qty(o.count)]) : [['No orders', '']],
-    foot: [[{ content: 'TOTAL', bold: true }, totalCell(statusTotal, 'double', true)]]
+    body: s.orderStatuses.length ? s.orderStatuses.map((o) => [statusLabel(o.name), fmtQty(o.count)]) : [['No orders', '']],
+    foot: [[{ content: 'TOTAL', bold: true }, totalCell(statusTotal.toLocaleString('en-US'), 'double', true)]]
   });
   return Math.max(payY, doc.lastAutoTable.finalY);
 }
@@ -117,8 +127,8 @@ export function buildSalesSummaryPdf(transactions, { selectedDate, formatCurrenc
   masthead(doc, { title: 'SALES SUMMARY', meta: [dateLine, `Generated : ${formatDateTime(new Date())}`] });
   kpiStrip(doc, [
     ['GROSS SALES', formatCurrency(s.kpis.revenue), deltaText(s.kpis.deltas?.revenue)],
-    ['TRANSACTIONS', s.kpis.invoices, deltaText(s.kpis.deltas?.invoices)],
-    ['UNITS SOLD', s.curUnits, deltaText(s.unitsDelta)]
+    ['TRANSACTIONS', s.kpis.invoices.toLocaleString('en-US'), deltaText(s.kpis.deltas?.invoices)],
+    ['UNITS SOLD', s.curUnits.toLocaleString('en-US'), deltaText(s.unitsDelta)]
   ], 44);
 
   const finY = financialTable(doc, s, formatCurrency);

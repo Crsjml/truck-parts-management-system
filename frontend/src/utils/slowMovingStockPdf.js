@@ -5,7 +5,7 @@
 // grand total. Renders the same `slowMovingParts()` rows shown on screen by
 // SlowMovingStockReport.jsx so the PDF numbers always match the dashboard.
 import {
-  jsPDF, safe, masthead, paginate, openTable, totalCell, qty, formatDate, formatDateTime, formatMoney, INK, INK_2, MARGIN
+  jsPDF, safe, masthead, paginate, openTable, totalCell, fmtQty, plural, formatDate, formatDateTime, formatMoney, INK, INK_2, MARGIN
 } from './pdf/reportPdfKit';
 import { toLocalDateKey } from './localDate';
 import { lastSaleText, stockValueOf, EM_DASH } from './slowMovingLabels';
@@ -42,12 +42,6 @@ function stockValueCell(item, formatCurrency) {
   return value === null ? EM_DASH : formatCurrency(value);
 }
 
-// Quantities with thousands separators; qty() keeps the zero-suppression.
-const fmtQty = (n) => {
-  const v = qty(n);
-  return typeof v === 'number' ? v.toLocaleString('en-US') : v;
-};
-
 // Rows after the first carry the category as `repeatLabel` (blank on screen);
 // repeatCategory() prints it when such a row opens a continuation page.
 function buildBody(groups, formatCurrency) {
@@ -62,7 +56,7 @@ function buildBody(groups, formatCurrency) {
       lastSaleText(item.daysSinceLastSale)
     ]);
     const subtotal = [
-      { content: `${category} SUBTOTAL  (${rows.length} parts)`, colSpan: 4, styles: { halign: 'right', fontStyle: 'italic' } },
+      { content: `${category} SUBTOTAL  (${plural(rows.length, 'part')})`, colSpan: 4, styles: { halign: 'right', fontStyle: 'italic' } },
       totalCell(fmtQty(stock), 'single'),
       totalCell(formatCurrency(value), 'single'),
       { content: '' }
@@ -100,7 +94,7 @@ export function buildSlowMovingStockPdf(items, { dateRange, formatCurrency = for
   const totalStock = groups.reduce((sum, g) => sum + g.stock, 0);
   const capital = groups.reduce((sum, g) => sum + g.value, 0);
   const missingCost = items.filter((item) => stockValueOf(item) === null).length;
-  const partsLabel = `${items.length} ${items.length === 1 ? 'part' : 'parts'}`;
+  const partsLabel = plural(items.length, 'part');
   const summaryLine = `${partsLabel} · ${formatCurrency(capital)} capital tied up`
     + (missingCost > 0 ? ` (${missingCost} without cost, not counted)` : '');
   doc.setFontSize(9);
@@ -118,7 +112,7 @@ export function buildSlowMovingStockPdf(items, { dateRange, formatCurrency = for
     { head: 'LAST\nSALE', align: 'right', width: 25 }
   ];
   const foot = [[
-    { content: `GRAND TOTAL  (${items.length} idle parts)`, colSpan: 4, styles: { halign: 'right' }, bold: true },
+    { content: `GRAND TOTAL  (${plural(items.length, 'idle part')})`, colSpan: 4, styles: { halign: 'right' }, bold: true },
     totalCell(fmtQty(totalStock), 'double', true),
     totalCell(formatCurrency(capital), 'double', true),
     { content: '' }

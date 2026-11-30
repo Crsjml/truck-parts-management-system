@@ -4,7 +4,7 @@
 // BestSellingPartsReport.jsx renders on screen (rankPartsBySales + part
 // lookup) so the PDF totals always match the dashboard.
 import {
-  jsPDF, safe, emptyRow, masthead, paginate, openTable, totalCell, qty, formatMoney, formatDate, formatDateTime
+  jsPDF, safe, emptyRow, masthead, paginate, openTable, totalCell, fmtQty, plural, formatMoney, formatDate, formatDateTime
 } from './pdf/reportPdfKit';
 
 // The on-screen badge uses ▲/▼, which jsPDF's built-in Helvetica cannot
@@ -50,8 +50,8 @@ export function buildBestSellingPartsPdf(ranked, { dateRange }) {
       safe(item.name, 120),
       safe(item.oem, 40) || 'N/A',
       safe(item.category, 60) || 'Uncategorized',
-      qty(item.available ?? item.stock),
-      qty(item.quantity),
+      fmtQty(item.available ?? item.stock),
+      fmtQty(item.quantity),
       formatMoney(item.revenue)
     ]),
     foot: !ranked.length ? [] : [[
@@ -64,7 +64,7 @@ export function buildBestSellingPartsPdf(ranked, { dateRange }) {
   paginate(doc, {
     title: 'BEST-SELLING PARTS REPORT', dateLine, abbrev: ['OEM', 'MOVE'],
     notes: ranked.length
-      ? `Showing 1 to ${ranked.length} of ${ranked.length} parts, ranked by units sold.`
+      ? `Showing 1 to ${ranked.length} of ${plural(ranked.length, 'part')}, ranked by units sold.`
       : 'Showing 0 of 0 parts.'
   });
   doc.save(`Best_Selling_Parts_${formatDate(dateRange.end).replace(/\//g, '-')}.pdf`);

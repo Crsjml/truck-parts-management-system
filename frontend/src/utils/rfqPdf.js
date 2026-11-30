@@ -12,11 +12,11 @@ export function buildRfqPdf(po) {
   const sup = po.supplier;
   const dateLine = `Date : ${formatDate(new Date())}`;
 
-  masthead(doc, { title: 'REQUEST FOR QUOTATION', meta: [`RFQ No : ${safe(po.poNumber, 40)}`, dateLine] });
+  masthead(doc, { title: 'REQUEST FOR QUOTATION', meta: [`RFQ No : ${safe(po.poNumber, 40) || '—'}`, dateLine] });
 
   sectionLabel(doc, 'To (Supplier)', MARGIN, 44);
   doc.text(safe(sup?.name, 80) || 'N/A', MARGIN, 50);
-  if (sup?.email) doc.text(`Email : ${safe(sup.email, 80)}`, MARGIN, 55);
+  if (safe(sup?.email, 80)) doc.text(`Email : ${safe(sup.email, 80)}`, MARGIN, 55);
   doc.setFont('Helvetica', 'bold');
   doc.text('Please provide your best quotation for the following items (prices in PHP):', MARGIN, 64);
   doc.setFont('Helvetica', 'normal');

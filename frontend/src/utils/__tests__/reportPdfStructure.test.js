@@ -23,7 +23,7 @@ vi.mock('jspdf', async (importOriginal) => {
   return { ...mod, jsPDF: CapturingPdf };
 });
 
-const { jsPDF, openTable, qty, safe, FOOTER_H } = await import('../pdf/reportPdfKit');
+const { jsPDF, openTable, qty, safe, masthead, FOOTER_H } = await import('../pdf/reportPdfKit');
 const { buildInvoicePdf } = await import('../invoicePdf');
 const { buildBestSellingPartsPdf } = await import('../bestSellingPartsPdf');
 const { buildSlowMovingStockPdf, groupByCategory } = await import('../slowMovingStockPdf');
@@ -214,7 +214,7 @@ describe('MEDIUM-severity PDF regressions', () => {
   it('po: long description wraps in full instead of being cut at 28 chars', () => {
     const name = 'Heavy Duty Front Axle Left Hand Outer Wheel Bearing Seal Kit';
     buildPurchaseOrderPdf({ poNumber: 'PO-20261110-0001', status: 'PARTIALLY_RECEIVED', supplier: { name: 'X' }, totalAmount: 1, items: [poItem({ name })] });
-    const desc = outputs[0].lastAutoTable.body[0].cells[3];
+    const desc = outputs[0].lastAutoTable.body[0].cells[2];
     expect(desc.text.join(' ')).toBe(name);
     expect(desc.text.length).toBeGreaterThan(1);
     // status enum shown in full, not cut at 14
@@ -229,7 +229,8 @@ describe('MEDIUM-severity PDF regressions', () => {
     // a 30-char ID may wrap inside its column, but every character must survive
     const whole = (doc) => cells(doc).filter((c) => c.text.join('') === ID30).length;
     const [po, inv, rfq, best] = outputs;
-    expect(whole(po)).toBe(2);
+    // PO stacks SKU over OEM in one "SKU / OEM" cell
+    expect(cells(po).filter((c) => c.text.join("") === ID30 + ID30)).toHaveLength(1);
     expect(whole(inv)).toBe(1);
     expect(whole(rfq)).toBe(1);
     expect(whole(best)).toBe(2);
@@ -261,5 +262,92 @@ describe('MEDIUM-severity PDF regressions', () => {
     expect(strings(inv).join('')).not.toContain('-PHP 100.00');
     expect(strings(best).join('|')).not.toContain('Showing 1 to 0');
     expect(text(best)).toContain('Showing 0 of 0 parts');
+  });
+});
+
+describe('LOW-severity PDF regressions', () => {
+  beforeEach(() => { outputs.length = 0; });
+  const strings = (doc) => doc.texts.flatMap((t) => t.s);
+  const bare = { transactionDate: '2026-11-10T02:00:00.000Z', subtotal: 0, taxAmount: 0, total: 0, paymentMethod: 'GCASH', items: [{ sku: 'A', name: 'P', price: 1, quantity: 1 }] };
+
+  it('safe() turns control characters into one space instead of fusing words', () => {
+    expect(safe('Tab\tNewline\nX')).toBe('Tab Newline X');
+    expect(safe('a \r\n b')).toBe('a b');
+    expect(safe('\n\tx\n')).toBe('x');
+    expect(safe('keep  double')).toBe('keep  double');
+  });
+
+  it('a multi-line cell ("SKU\nOEM") still renders as two lines', () => {
+    const doc = new jsPDF();
+    openTable(doc, { startY: 40, columns: [{ head: 'A' }], body: [['SKU-1\nOEM-1']] });
+    expect(doc.lastAutoTable.body[0].cells[0].text).toEqual(['SKU-1', 'OEM-1']);
+  });
+
+  it('masthead right-hand title and meta carry a maxWidth so long values wrap, not overlap', () => {
+    const doc = new jsPDF();
+    const calls = [];
+    const text = doc.text.bind(doc);
+    doc.text = (t, x, y, opts) => { calls.push({ t, opts }); return text(t, x, y, opts); };
+    masthead(doc, { title: 'T', meta: ['Period : 10/11/2026 to 11/10/2026', 'x'.repeat(80)] });
+    const right = calls.filter((c) => c.opts?.align === 'right');
+    expect(right).toHaveLength(3);
+    right.forEach((c) => expect(c.opts.maxWidth).toBeLessThanOrEqual(80));
+    // normal-length values fit on one line (output unchanged)
+    doc.setFont('Helvetica', 'bold'); doc.setFontSize(13);
+    expect(doc.getTextWidth('BEST-SELLING PARTS REPORT')).toBeLessThan(80);
+  });
+
+  it('invoice with no customer/payment details prints no dangling "Label :" lines', () => {
+    buildInvoicePdf({ ...bare, customerName: '', customerContact: null, gcashReference: '' }, { formatCurrency });
+    const all = strings(outputs[0]);
+    expect(all.filter((s) => /:\s*$/.test(s.trim()))).toEqual([]);
+    expect(all.some((s) => s.startsWith('Customer Name'))).toBe(false);
+    expect(all).not.toContain('BILL TO');
+    outputs.length = 0;
+    buildInvoicePdf({ ...bare, paymentMethod: 'CHEQUE', chequeNumber: '123', customerName: 'Ann' }, { formatCurrency });
+    expect(strings(outputs[0])).toContain('Cheque No : 123');
+  });
+
+  it('rfq with a bare supplier prints no empty Email line but keeps the designed blanks', () => {
+    buildRfqPdf({ poNumber: 'RFQ-1', supplier: { name: 'S', email: '  ' }, items: [] });
+    const all = strings(outputs[0]);
+    expect(all.some((s) => s.startsWith('Email'))).toBe(false);
+    expect(all.some((s) => s.startsWith('Quotation Valid Until : ____'))).toBe(true);
+    expect(all.some((s) => s.startsWith('Supplier Name / Signature : ____'))).toBe(true);
+  });
+
+  it('best-selling: one part is singular and counts carry thousands separators', () => {
+    buildBestSellingPartsPdf([{ ...rankedRows(1)[0], quantity: 39996, stock: 12345 }], { dateRange: range });
+    expect(text(outputs[0])).toContain('of 1 part,');
+    expect(text(outputs[0])).not.toContain('1 parts');
+    const body = outputs[0].lastAutoTable.body[0].cells;
+    expect(body[6].text).toEqual(['12,345']);
+    expect(body[7].text).toEqual(['39,996']);
+  });
+
+  it('slow-moving: one part is singular in subtotal and grand total', () => {
+    buildSlowMovingStockPdf([{ name: 'A', sku: 'S', category: 'Cooling', stock: 1, daysSinceLastSale: 5 }], { dateRange: range });
+    const out = text(outputs[0]);
+    expect(out).toMatch(/Cooling SUBTOTAL {2}\\\(1 part\\\)/);
+    expect(out).toMatch(/\\\(1 idle part\\\)/);
+    expect(out).not.toMatch(/1 (idle )?parts/);
+  });
+
+  it('sales summary: status title-cased, integers separated, empty payment mix has no 100.0%', () => {
+    const mk = (status, n) => ({
+      transactionDate: new Date().toISOString(), total: 10, subtotal: 9, discount: 0, taxAmount: 1, paymentMethod: 'CASH', status,
+      items: [{ name: 'X', quantity: n, price: 1 }]
+    });
+    const today = new Date().toISOString().split('T')[0];
+    buildSalesSummaryPdf([mk('COMPLETED', 20000), mk('PENDING', 1), mk('PARTIALLY_RECEIVED', 1)], { selectedDate: today });
+    const out = strings(outputs[0]);
+    expect(out).toContain('20,002');
+    expect(text(outputs[0])).toContain('(Pending) Tj');
+    expect(text(outputs[0])).toContain('(Partially Received) Tj');
+    expect(text(outputs[0])).toContain('(Completed) Tj');
+    expect(text(outputs[0])).not.toMatch(/PENDING|PARTIALLY_RECEIVED/);
+    outputs.length = 0;
+    buildSalesSummaryPdf([], { selectedDate: today });
+    expect(text(outputs[0])).not.toContain('100.0%');
   });
 });

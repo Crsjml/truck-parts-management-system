@@ -11,16 +11,17 @@ function paymentLines(tx, formatCurrency) {
     lines.push(`Tendered : ${formatCurrency(tx.amountTendered)}   Change : ${formatCurrency(tx.changeGiven || 0)}`);
   }
   if (tx.paymentMethod === 'CHEQUE' && tx.chequeNumber) {
-    lines.push(`Cheque No : ${safe(tx.chequeNumber, 30)} — ${safe(tx.chequeBank, 60)}`);
+    const bank = safe(tx.chequeBank, 60);
+    lines.push(`Cheque No : ${safe(tx.chequeNumber, 30)}${bank ? ` — ${bank}` : ''}`);
   }
-  if (tx.paymentMethod === 'GCASH' && tx.gcashReference) lines.push(`GCash Ref : ${safe(tx.gcashReference, 30)}`);
+  if (tx.paymentMethod === 'GCASH' && safe(tx.gcashReference, 30)) lines.push(`GCash Ref : ${safe(tx.gcashReference, 30)}`);
   return lines.map((l) => safe(l));
 }
 
 export function buildInvoicePdf(tx, { formatCurrency, duplicate = false }) {
   const doc = new jsPDF();
   const title = duplicate ? 'SALES INVOICE (DUPLICATE)' : 'SALES INVOICE';
-  const dateLine = `Date : ${formatDateTime(tx.transactionDate)}`;
+  const dateLine = `Date : ${formatDateTime(tx.transactionDate) || '—'}`;
 
   masthead(doc, {
     title,
@@ -28,13 +29,15 @@ export function buildInvoicePdf(tx, { formatCurrency, duplicate = false }) {
     meta: [`Invoice No : ${safe(tx.invoiceNumber, 40) || '—'}`, dateLine]
   });
 
-  sectionLabel(doc, 'Bill To', MARGIN, 44);
-  doc.text(`Customer Name : ${safe(tx.customerName, 80)}`, MARGIN, 50);
-  doc.text(`Contact Phone : ${safe(tx.customerContact, 30)}`, MARGIN, 55);
+  // A blank field is skipped, never printed as a dangling "Label :".
+  const billTo = [['Customer Name', safe(tx.customerName, 80)], ['Contact Phone', safe(tx.customerContact, 30)]]
+    .filter(([, v]) => v);
+  if (billTo.length) sectionLabel(doc, 'Bill To', MARGIN, 44);
+  billTo.forEach(([label, v], i) => doc.text(`${label} : ${v}`, MARGIN, 50 + i * 5));
 
   const items = tx.items || [];
   const finalY = openTable(doc, {
-    startY: 61,
+    startY: billTo.length ? 56 + billTo.length * 5 : 44,
     columns: [
       { head: '#', align: 'right', mono: true, width: 11 },
       { head: 'SKU', mono: true, width: 28 },

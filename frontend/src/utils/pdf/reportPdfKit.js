@@ -34,14 +34,16 @@ const MONO = { font: 'courier', fontSize: 8.5 };
 const NON_WINANSI = /[^ -~\u00A0-\u00FF\u20AC\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u017D\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u017E\u0178]/gu;
 
 // Sanitize user-supplied strings before rendering into any PDF.
-// Strips control characters, maps the peso sign to "PHP", replaces other
+// Control characters (tab, newline, ...) become one space so words never
+// fuse; maps the peso sign to "PHP", replaces other
 // non-WinAnsi code points with "?", and caps length to prevent abuse. A value
 // that gets cut ends in "…" (in WinAnsi) so truncation is never silent.
 export function safe(value, maxLen = 200) {
   if (value == null) return '';
   const clean = String(value)
-    // eslint-disable-next-line no-control-regex -- deliberately stripping control chars
-    .replace(/[\x00-\x1F\x7F]/g, '')
+    // eslint-disable-next-line no-control-regex -- control chars become one space
+    .replace(/ *[\x00-\x1F\x7F]+ */g, ' ')
+    .trim()
     .replace(/(?:PHP\s*)?\u20B1\s*/g, 'PHP ')
     .replace(NON_WINANSI, '?');
   return clean.length > maxLen ? clean.slice(0, Math.max(0, maxLen - 1)).trimEnd() + '…' : clean;
@@ -77,6 +79,15 @@ export function formatDateTime(date) {
   return `${formatDate(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
+// "1 part" / "2 parts".
+export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// Quantities with thousands separators; qty() keeps the zero-suppression.
+export function fmtQty(n) {
+  const v = qty(n);
+  return typeof v === 'number' ? v.toLocaleString('en-US') : v;
+}
+
 // Zero suppression — quantities of 0 print blank ("0.0 not printed").
 export function qty(n) {
   return typeof n === 'number' && n === 0 ? '' : n;
@@ -108,6 +119,8 @@ function companyBlock(doc) {
   doc.text('Contact: 0917-XXX-XXXX   TIN: XXX-XXX-XXX-XXX', 36, 25);
 }
 
+const META_MAX_W = 80; // keeps the right-hand title/meta clear of the company block
+
 // Report header (page 1): logo + company block, right-aligned title/meta,
 // closed by one black rule. No background band.
 export function masthead(doc, { title, meta = [] }) {
@@ -116,11 +129,11 @@ export function masthead(doc, { title, meta = [] }) {
   doc.setTextColor(INK);
   doc.setFont('Helvetica', 'bold');
   doc.setFontSize(13);
-  doc.text(safe(title, 60), w - MARGIN, 13, { align: 'right' });
+  doc.text(safe(title, 60), w - MARGIN, 13, { align: 'right', maxWidth: META_MAX_W });
   doc.setTextColor(INK_2);
   doc.setFont('Helvetica', 'normal');
   doc.setFontSize(9);
-  meta.forEach((line, i) => doc.text(safe(line, 80), w - MARGIN, 20 + i * 5, { align: 'right' }));
+  meta.forEach((line, i) => doc.text(safe(line, 80), w - MARGIN, 20 + i * 5, { align: 'right', maxWidth: META_MAX_W }));
   hrule(doc, MARGIN, w - MARGIN, 34, INK, 0.6);
   doc.setTextColor(INK);
 }
@@ -134,7 +147,7 @@ function pageHeader(doc, { title, dateLine }, page, total) {
   doc.text(`TARLAC TRUCK PARTS  ·  ${safe(title, 60)}`, MARGIN, 14);
   doc.setFont('Helvetica', 'normal');
   doc.setTextColor(INK_2);
-  doc.text(`${safe(dateLine, 60)}      PAGE ${page} OF ${total}`, w - MARGIN, 14, { align: 'right' });
+  doc.text(`${safe(dateLine, 60)}      PAGE ${page} OF ${total}`, w - MARGIN, 14, { align: 'right', maxWidth: 90 });
   hrule(doc, MARGIN, w - MARGIN, 18, INK, 0.4);
 }
 
