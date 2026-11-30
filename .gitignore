@@ -42,3 +42,7 @@ patch_app.py
 .playwright-mcp/
 .DS_Store
 docs/.DS_Store
+
+# local scratch / debug builds
+.tmp/
+frontend/dist-debug/
