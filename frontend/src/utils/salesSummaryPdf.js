@@ -4,7 +4,7 @@
 // uses on screen (computeKpis, dayPaymentMix, orderStatusBreakdown) so the
 // exported figures can never drift from what's displayed for the selected day.
 import {
-  jsPDF, safe, masthead, paginate, sectionLabel, openTable, totalCell, qty,
+  jsPDF, safe, masthead, paginate, sectionLabel, openTable, ensureSpace, totalCell, qty,
   formatMoney, formatDate, formatDateTime, INK, INK_2, RULE, MARGIN
 } from './pdf/reportPdfKit';
 import { inRange, isRevenueTransaction, computeKpis, orderStatusBreakdown, dayPaymentMix } from './salesAnalytics';
@@ -39,7 +39,7 @@ function kpiStrip(doc, kpis, y) {
     doc.setFont('Helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(INK_2);
     doc.text(name, x, y);
     doc.setFont('Courier', 'bold'); doc.setFontSize(12); doc.setTextColor(INK);
-    doc.text(String(value), x, y + 7);
+    doc.text(safe(value), x, y + 7);
     doc.setFont('Helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(INK_2);
     doc.text(delta, x, y + 12);
   });
@@ -124,7 +124,7 @@ export function buildSalesSummaryPdf(transactions, { selectedDate, formatCurrenc
   const finY = financialTable(doc, s, formatCurrency);
   const endY = mixTables(doc, s, finY + 10, formatCurrency);
   doc.setFont('Helvetica', 'italic'); doc.setFontSize(7.5); doc.setTextColor(INK_2);
-  doc.text('Deltas compare against the previous day.', MARGIN, endY + 10);
+  doc.text('Deltas compare against the previous day.', MARGIN, ensureSpace(doc, endY + 10, 4));
   doc.setTextColor(INK);
 
   paginate(doc, { title: 'SALES SUMMARY', dateLine });

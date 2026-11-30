@@ -1,7 +1,7 @@
 // frontend/src/utils/purchaseOrderPdf.js
 // Report 02 — Purchase Order (docs/reports/02-purchase-order.md), open style.
 import {
-  jsPDF, safe, masthead, paginate, sectionLabel, formatMoney, formatDate, openTable, totalRow, qty, MARGIN
+  jsPDF, safe, masthead, paginate, sectionLabel, formatMoney, formatDate, openTable, totalRow, qty, ensureSpace, MARGIN
 } from './pdf/reportPdfKit';
 
 function partyBlocks(doc, po) {
@@ -36,7 +36,7 @@ export function buildPurchaseOrderPdf(po) {
   const finalY = openTable(doc, {
     startY: 84,
     columns: [
-      { head: '#', align: 'right', mono: true, width: 9 },
+      { head: '#', align: 'right', mono: true, width: 14 },
       { head: 'SKU', mono: true, width: 28 },
       { head: 'OEM/MPN', mono: true, width: 23 },
       { head: 'DESCRIPTION' },
@@ -56,9 +56,10 @@ export function buildPurchaseOrderPdf(po) {
     foot: [totalRow(6, 'GRAND TOTAL', formatMoney(po.totalAmount), 'double', true)]
   });
 
-  doc.text(`Notes : ${safe(po.notes, 60)}`, MARGIN, finalY + 10);
-  doc.text(`Prepared by : ${safe(po.createdBy, 20)}`, MARGIN, finalY + 22);
-  doc.text('Authorized Signature : ____________________', 120, finalY + 22);
+  const y = ensureSpace(doc, finalY + 10, 14);
+  doc.text(`Notes : ${safe(po.notes, 60)}`, MARGIN, y);
+  doc.text(`Prepared by : ${safe(po.createdBy, 20)}`, MARGIN, y + 12);
+  doc.text('Authorized Signature : ____________________', 120, y + 12);
 
   paginate(doc, {
     title: 'PURCHASE ORDER', dateLine, abbrev: ['QTY', 'OEM'],

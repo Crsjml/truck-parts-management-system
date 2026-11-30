@@ -2,7 +2,7 @@
 // Report 03 — Request for Quotation (docs/reports/03-rfq.md), open style. No
 // prices: the supplier fills in the blank unit-price/amount lines by hand.
 import {
-  jsPDF, safe, masthead, paginate, sectionLabel, formatDate, openTable, totalRow, qty, MARGIN
+  jsPDF, safe, masthead, paginate, sectionLabel, formatDate, openTable, totalRow, qty, ensureSpace, MARGIN
 } from './pdf/reportPdfKit';
 
 const BLANK = '______________';
@@ -25,7 +25,7 @@ export function buildRfqPdf(po) {
   const finalY = openTable(doc, {
     startY: 69,
     columns: [
-      { head: '#', align: 'right', mono: true, width: 9 },
+      { head: '#', align: 'right', mono: true, width: 14 },
       { head: 'SKU', mono: true, width: 30 },
       { head: 'DESCRIPTION' },
       { head: 'QTY', align: 'right', mono: true, width: 13 },
@@ -38,8 +38,9 @@ export function buildRfqPdf(po) {
     foot: [totalRow(5, 'QUOTED TOTAL', BLANK, undefined, true)]
   });
 
-  doc.text('Quotation Valid Until : ____________________', MARGIN, finalY + 12);
-  doc.text('Supplier Name / Signature : ____________________', MARGIN, finalY + 22);
+  const y = ensureSpace(doc, finalY + 12, 12);
+  doc.text('Quotation Valid Until : ____________________', MARGIN, y);
+  doc.text('Supplier Name / Signature : ____________________', MARGIN, y + 10);
 
   paginate(doc, {
     title: 'REQUEST FOR QUOTATION', dateLine, abbrev: ['QTY'],

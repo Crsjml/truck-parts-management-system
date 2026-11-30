@@ -80,7 +80,7 @@ export function buildSlowMovingStockPdf(items, { dateRange, formatCurrency = for
   const summaryLine = `${partsLabel} · ${formatCurrency(capital)} capital tied up`
     + (missingCost > 0 ? ` (${missingCost} without cost, not counted)` : '');
   doc.setFontSize(9);
-  doc.text(summaryLine, MARGIN, 47);
+  doc.text(safe(summaryLine), MARGIN, 47);
 
   openTable(doc, {
     startY: 51,

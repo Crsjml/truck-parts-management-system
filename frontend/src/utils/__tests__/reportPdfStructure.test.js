@@ -11,17 +11,25 @@ vi.mock('jspdf', async (importOriginal) => {
     constructor(...args) {
       super(...args);
       this.save = () => { outputs.push(this); };
+      // record every text() call so tests can assert on content and position
+      this.texts = [];
+      const text = this.text;
+      this.text = (t, x, y, ...rest) => {
+        this.texts.push({ s: [t].flat().map(String), x, y, page: this.getCurrentPageInfo().pageNumber });
+        return text.call(this, t, x, y, ...rest);
+      };
     }
   }
   return { ...mod, jsPDF: CapturingPdf };
 });
 
-const { jsPDF, openTable, qty } = await import('../pdf/reportPdfKit');
+const { jsPDF, openTable, qty, safe, FOOTER_H } = await import('../pdf/reportPdfKit');
 const { buildInvoicePdf } = await import('../invoicePdf');
 const { buildBestSellingPartsPdf } = await import('../bestSellingPartsPdf');
 const { buildSlowMovingStockPdf, groupByCategory } = await import('../slowMovingStockPdf');
 const { buildSalesSummaryPdf } = await import('../salesSummaryPdf');
 const { buildPurchaseOrderPdf } = await import('../purchaseOrderPdf');
+const { buildRfqPdf } = await import('../rfqPdf');
 
 const text = (doc) => doc.output();
 const range = { start: '2026-10-11', end: '2026-11-10' };
@@ -131,5 +139,58 @@ describe('open-style report structure', () => {
       { name: 'D', stock: 4 }
     ]);
     expect(groups.map((g) => [g.category, g.stock])).toEqual([['Cooling', 3], ['Lighting', 3], ['Uncategorized', 4]]);
+  });
+});
+
+describe('HIGH-severity PDF regressions', () => {
+  beforeEach(() => { outputs.length = 0; });
+  const lineItems = (n) => Array.from({ length: n }, (_, i) => ({
+    sku: `SKU-${i}`, name: `Part ${i}`, price: 10, quantity: 1, unitPrice: 10, subtotal: 10
+  }));
+  const strings = (doc) => doc.texts.flatMap((t) => t.s);
+
+  it('safe() maps the peso sign to PHP and replaces non-WinAnsi code points with one "?"', () => {
+    expect(safe('\u20B1500')).toBe('PHP 500');
+    expect(safe('PHP \u20B1500')).toBe('PHP 500');
+    expect(safe('a\u{1F600}b')).toBe('a?b');
+    expect(safe('\u6F22\u5B57')).toBe('??');
+    const keep = 'Ni\u00F1o Pe\u00F1a caf\u00E9 \u201Cq\u201D \u2018s\u2019 \u2013 \u2014 \u20AC \u2026 \u2022 \u2122';
+    expect(safe(keep)).toBe(keep);
+  });
+
+  it('never sends a peso sign or emoji to the PDF (invoice + table cells)', () => {
+    const peso = (v) => `\u20B1${Number(v).toFixed(2)}`;
+    buildInvoicePdf({
+      customerName: 'Ana \u{1F600}', paymentMethod: 'CASH', amountTendered: 500, changeGiven: 5, subtotal: 10, taxAmount: 1, total: 11,
+      items: [{ sku: 'A', name: 'Part \u6F22', price: 10, quantity: 1 }]
+    }, { formatCurrency: peso });
+    const all = strings(outputs[0]);
+    expect(all.join('')).not.toMatch(/[^\u0020-\u00FF\u2013\u2014\u2018-\u201D\u2022\u2026]/);
+    expect(all.some((t) => t.includes('PHP 10.00'))).toBe(true);
+    expect(all.some((t) => t.includes('Part ?'))).toBe(true);
+  });
+
+  it.each([
+    ['invoice', (n) => buildInvoicePdf({ subtotal: 0, taxAmount: 0, total: 0, items: lineItems(n) }, { formatCurrency })],
+    ['rfq', (n) => buildRfqPdf({ poNumber: 'RFQ-1', items: lineItems(n) })],
+    ['po', (n) => buildPurchaseOrderPdf({ poNumber: 'PO-1', items: lineItems(n), totalAmount: 0 })]
+  ])('%s: 3-digit row numbers do not wrap and rows never split across pages', (_n, build) => {
+    build(150);
+    const t = outputs[0].lastAutoTable;
+    expect(t.body[149].cells[0].text).toEqual(['150']);
+    expect(t.settings.rowPageBreak).toBe('avoid');
+  });
+
+  it('rfq: the "Quotation Valid Until" block always lands above the footer band', () => {
+    for (let n = 15; n <= 45; n++) {
+      outputs.length = 0;
+      buildRfqPdf({ poNumber: 'RFQ-1', items: lineItems(n) });
+      const doc = outputs[0];
+      const limit = doc.internal.pageSize.getHeight() - FOOTER_H;
+      const hit = doc.texts.find((t) => t.s[0].startsWith('Quotation Valid Until'));
+      const sig = doc.texts.find((t) => t.s[0].startsWith('Supplier Name'));
+      expect(hit.y, `n=${n}`).toBeLessThan(limit);
+      expect(sig.y, `n=${n}`).toBeLessThan(limit);
+    }
   });
 });

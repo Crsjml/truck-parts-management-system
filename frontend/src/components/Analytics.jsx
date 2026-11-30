@@ -60,7 +60,7 @@ const renderPortal = (node) => {
 // Removed inline chart components, moved to ChartRenderer
 
 export default function Analytics({ parts = [], transactions = [], isLoading = false, showToast }) {
-  const { displayCurrency, formatBaseCurrency } = useSettings();
+  const { displayCurrency, formatBaseCurrency, formatPdfBaseCurrency } = useSettings();
   const [searchInvoice, setSearchInvoice] = useState('');
   const [ledgerPage, setLedgerPage] = useState(1);
   const [ledgerPageSize, setLedgerPageSize] = useState(DEFAULT_LEDGER_PAGE_SIZE);
@@ -656,7 +656,7 @@ export default function Analytics({ parts = [], transactions = [], isLoading = f
                           <td className="py-3 px-3 text-center">
                             <button 
                               aria-label="Download Invoice PDF"
-                              onClick={() => buildInvoicePdf(tx, { formatCurrency: formatBaseCurrency, displayCurrency, duplicate: true })}
+                              onClick={() => buildInvoicePdf(tx, { formatCurrency: formatPdfBaseCurrency, displayCurrency, duplicate: true })}
                               className="p-1.5 hover:bg-secondary rounded-lg text-muted-foreground hover:text-foreground transition-colors mx-auto"
                               title="Download Invoice"
                             >
@@ -987,7 +987,7 @@ export default function Analytics({ parts = [], transactions = [], isLoading = f
               {/* Footer Actions */}
               <div className="p-4 border-t border-border bg-background shrink-0">
                 <button 
-                  onClick={() => buildInvoicePdf(selectedInvoice, { formatCurrency: formatBaseCurrency, displayCurrency, duplicate: true })}
+                  onClick={() => buildInvoicePdf(selectedInvoice, { formatCurrency: formatPdfBaseCurrency, displayCurrency, duplicate: true })}
                   className="w-full py-3 bg-brandBlue-600 hover:bg-brandBlue-500 text-white font-bold rounded-lg flex items-center justify-center gap-2 transition-colors"
                 >
                   <Download weight="bold" className="w-5 h-5" />

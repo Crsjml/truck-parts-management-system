@@ -1,7 +1,7 @@
 // frontend/src/utils/invoicePdf.js
 // Report 01 — Sales Invoice (docs/reports/01-sales-invoice.md), open style.
 import {
-  jsPDF, safe, masthead, paginate, sectionLabel, formatDateTime, openTable, totalRow, qty, MARGIN
+  jsPDF, safe, masthead, paginate, sectionLabel, formatDateTime, openTable, totalRow, qty, ensureSpace, MARGIN
 } from './pdf/reportPdfKit';
 
 function paymentLines(tx, formatCurrency) {
@@ -14,7 +14,7 @@ function paymentLines(tx, formatCurrency) {
     lines.push(`Cheque No : ${safe(tx.chequeNumber, 20)} — ${safe(tx.chequeBank, 30)}`);
   }
   if (tx.paymentMethod === 'GCASH' && tx.gcashReference) lines.push(`GCash Ref : ${safe(tx.gcashReference, 20)}`);
-  return lines;
+  return lines.map((l) => safe(l));
 }
 
 export function buildInvoicePdf(tx, { formatCurrency, duplicate = false }) {
@@ -35,7 +35,7 @@ export function buildInvoicePdf(tx, { formatCurrency, duplicate = false }) {
   const finalY = openTable(doc, {
     startY: 61,
     columns: [
-      { head: '#', align: 'right', mono: true, width: 9 },
+      { head: '#', align: 'right', mono: true, width: 14 },
       { head: 'SKU', mono: true, width: 32 },
       { head: 'PART DESCRIPTION' },
       { head: 'UNIT\nPRICE', align: 'right', mono: true, width: 30 },
@@ -60,8 +60,9 @@ export function buildInvoicePdf(tx, { formatCurrency, duplicate = false }) {
 
   const lines = paymentLines(tx, formatCurrency);
   if (lines.length) {
-    sectionLabel(doc, 'Payment', MARGIN, finalY + 10);
-    lines.forEach((line, i) => doc.text(line, MARGIN, finalY + 16 + i * 5));
+    const y = ensureSpace(doc, finalY + 10, 8 + lines.length * 5);
+    sectionLabel(doc, 'Payment', MARGIN, y);
+    lines.forEach((line, i) => doc.text(line, MARGIN, y + 6 + i * 5));
   }
 
   paginate(doc, {

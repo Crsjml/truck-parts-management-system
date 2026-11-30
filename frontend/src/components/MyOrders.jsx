@@ -8,7 +8,7 @@ import OrderCard from './OrderCard';
 import { buildInvoicePdf } from '../utils/invoicePdf';
 
 export default function MyOrders({ customerName, customerEmail, userId, transactions, onReorder, showToast }) {
-  const { displayCurrency, formatBaseCurrency } = useSettings();
+  const { displayCurrency, formatBaseCurrency, formatPdfBaseCurrency } = useSettings();
   const [activeTab, setActiveTab] = useState('All');
   const [purchaseType, setPurchaseType] = useState('online'); // 'online' | 'ftf'
   
@@ -97,7 +97,7 @@ export default function MyOrders({ customerName, customerEmail, userId, transact
     if (e) e.stopPropagation();
     if (!tx) return;
     try {
-      buildInvoicePdf(tx, { formatCurrency: formatBaseCurrency, displayCurrency, duplicate: true });
+      buildInvoicePdf(tx, { formatCurrency: formatPdfBaseCurrency, displayCurrency, duplicate: true });
       if (showToast) showToast('Invoice downloaded', 'success');
     } catch (err) {
       console.error(err);

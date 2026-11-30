@@ -25,16 +25,33 @@ export const RULE = 150;       // structural rules
 export const RULE_SOFT = 215;  // row separators
 export const MARGIN = 14;
 
-const RUNNING_HEADER_TOP = 30; // continuation pages start below the page header
-const FOOTER_H = 24;           // footer band height (rule to page edge)
+export const RUNNING_HEADER_TOP = 30; // continuation pages start below the page header
+export const FOOTER_H = 24;           // footer band height (rule to page edge)
 const MONO = { font: 'courier', fontSize: 8.5 };
 
+// Helvetica/Courier (WinAnsi) can only draw Windows-1252; anything else makes
+// jsPDF garble the whole string. Kept: ASCII, Latin-1, and the cp1252 extras.
+const NON_WINANSI = /[^ -~\u00A0-\u00FF\u20AC\u201A\u0192\u201E\u2026\u2020\u2021\u02C6\u2030\u0160\u2039\u0152\u017D\u2018\u2019\u201C\u201D\u2022\u2013\u2014\u02DC\u2122\u0161\u203A\u0153\u017E\u0178]/gu;
+
 // Sanitize user-supplied strings before rendering into any PDF.
-// Strips control characters and caps length to prevent abuse.
+// Strips control characters, maps the peso sign to "PHP", replaces other
+// non-WinAnsi code points with "?", and caps length to prevent abuse.
 export function safe(value, maxLen = 200) {
   if (value == null) return '';
-  // eslint-disable-next-line no-control-regex -- deliberately stripping control chars
-  return String(value).replace(/[\x00-\x1F\x7F]/g, '').slice(0, maxLen);
+  return String(value)
+    // eslint-disable-next-line no-control-regex -- deliberately stripping control chars
+    .replace(/[\x00-\x1F\x7F]/g, '')
+    .replace(/(?:PHP\s*)?\u20B1\s*/g, 'PHP ')
+    .replace(NON_WINANSI, '?')
+    .slice(0, maxLen);
+}
+
+// Start of a block `needed` mm tall at `y`: returns `y`, or — if it would run
+// into the footer band — adds a page and returns the continuation top.
+export function ensureSpace(doc, y, needed) {
+  if (y + needed <= doc.internal.pageSize.getHeight() - FOOTER_H - 2) return y;
+  doc.addPage();
+  return RUNNING_HEADER_TOP;
 }
 
 export function formatMoney(amount) {
@@ -205,11 +222,13 @@ export function openTable(doc, { columns, body, foot = [], startY, margin = {}, 
     body: withBold(body),
     foot: withBold(foot),
     showFoot: 'lastPage',
+    rowPageBreak: 'avoid',
     styles: { fontSize: 9, textColor: INK, cellPadding: { top: 1.8, bottom: 1.8, left: 2, right: 2 } },
     headStyles: { fontStyle: 'bold', fontSize: 8, valign: 'bottom', textColor: INK },
     footStyles: { fontStyle: 'normal', textColor: INK },
     columnStyles: Object.fromEntries(columns.map((c, i) => [i, columnStyle(c)])),
     margin: { left: MARGIN, right: MARGIN, top: RUNNING_HEADER_TOP, bottom: FOOTER_H + 4, ...margin },
+    didParseCell: ({ cell }) => { cell.text = cell.text.map((t) => safe(t, Infinity)); },
     didDrawCell: (data) => drawCellRules(doc, data, rowRules)
   });
   return doc.lastAutoTable.finalY;

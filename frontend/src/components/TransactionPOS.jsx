@@ -10,7 +10,7 @@ import { buildInvoicePdf } from '../utils/invoicePdf';
 import { toSellingPrice, computePosTotals, VAT_RATE } from '../utils/posMoney';
 
 export default function TransactionPOS({ parts, onCheckout }) {
-  const { formatBaseCurrency, formatCurrency, displayCurrency, getMarkupFactor } = useSettings();
+  const { formatBaseCurrency, formatPdfBaseCurrency, formatCurrency, displayCurrency, getMarkupFactor } = useSettings();
 
   const [cart, setCart] = useState([]);
   const [warning, setWarning] = useState(null);
@@ -264,7 +264,7 @@ export default function TransactionPOS({ parts, onCheckout }) {
               tx={lastTx}
               formatCurrency={formatBaseCurrency}
               onDismiss={() => setLastTx(null)}
-              onDownloadInvoice={() => buildInvoicePdf(lastTx, { formatCurrency: formatBaseCurrency, displayCurrency })}
+              onDownloadInvoice={() => buildInvoicePdf(lastTx, { formatCurrency: formatPdfBaseCurrency, displayCurrency })}
             />
           )}
           {mode === 'checkout' ? (
