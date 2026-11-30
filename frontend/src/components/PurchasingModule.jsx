@@ -598,6 +598,23 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
     sourceRfq: po.sourceRfq || ''
   });
 
+  // YYYY-MM-DD in local time (toISOString is UTC and off-by-one in PH before 8am)
+  const toLocalIso = (d = new Date()) => new Date(d).toLocaleDateString('en-CA');
+
+  // Returns an error string or null. Past expected arrival only rejected if changed vs stored.
+  const validatePoDates = (form, po) => {
+    const today = toLocalIso();
+    const storedExpected = po?.expectedDeliveryDate?.substring(0, 10);
+    if (form.expectedDeliveryDate && form.expectedDeliveryDate !== storedExpected && form.expectedDeliveryDate < today) {
+      setValidationErrors(prev => ({ ...prev, expectedDeliveryDate: true }));
+      return "Expected arrival can't be in the past.";
+    }
+    if (form.paymentDueDate && form.paymentDueDate < (po ? toLocalIso(po.createdAt) : today)) {
+      return 'Payment deadline must be on or after the order date.';
+    }
+    return null;
+  };
+
   const notifyError = useCallback((msg) => {
     if (showToast) showToast(msg, 'error');
     else alert(msg);
@@ -698,6 +715,8 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
     }
     setValidationErrors({});
     if (poForm.paymentDueDate && Number.isNaN(new Date(poForm.paymentDueDate).getTime())) return notifyError('Payment deadline is invalid.');
+    const dateErr = validatePoDates(poForm, viewingPo);
+    if (dateErr) return notifyError(dateErr);
 
     // Inject the current user's display name as the Buyer/Handler
     const { data: { user } } = await supabase.auth.getUser();
@@ -724,6 +743,8 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
 
     if (status === 'Confirmed' && viewingPo && ['Draft', 'RFQ Sent'].includes(viewingPo.status)) {
       if (!poForm.expectedDeliveryDate) return notifyError('Expected delivery date is required.');
+      const dateErr = validatePoDates(poForm, viewingPo);
+      if (dateErr) return notifyError(dateErr);
       const detailsRes = await updatePurchaseOrderDetails(id, {
         expectedDeliveryDate: poForm.expectedDeliveryDate,
         paymentDueDate: poForm.paymentDueDate,
@@ -768,6 +789,8 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
   const saveRfqDetails = async () => {
     if (!viewingPo) return;
     if (!poForm.expectedDeliveryDate) return notifyError('Expected delivery date is required.');
+    const dateErr = validatePoDates(poForm, viewingPo);
+    if (dateErr) return notifyError(dateErr);
     const res = await updatePurchaseOrderDetails(viewingPo.id, {
       expectedDeliveryDate: poForm.expectedDeliveryDate,
       paymentDueDate: poForm.paymentDueDate,
@@ -1986,6 +2009,7 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
                         id="po-expected-date"
                         disabled={!!viewingPo && !canEditRfqDetails}
                         type="date"
+                        min={toLocalIso()}
                         value={poForm.expectedDeliveryDate}
                         onChange={e => {
                           setPoForm({ ...poForm, expectedDeliveryDate: e.target.value });
@@ -2013,6 +2037,7 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
                           id="po-payment-deadline"
                           disabled={!!viewingPo && !canEditRfqDetails}
                           type="date"
+                          min={toLocalIso(viewingPo.createdAt)}
                           value={poForm.paymentDueDate}
                           onChange={e => setPoForm({ ...poForm, paymentDueDate: e.target.value })}
                           className="flex-1 bg-transparent focus:outline-none text-foreground font-mono text-sm [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:absolute"

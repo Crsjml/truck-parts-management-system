@@ -25,8 +25,8 @@ describe('PurchaseOrdersService calculations', () => {
 
     const result = await purchaseOrdersService.createPurchaseOrder({
       supplier: '11111111-1111-4111-8111-111111111111',
-      expectedDeliveryDate: '2026-09-15',
-      paymentDueDate: '2026-09-20',
+      expectedDeliveryDate: '2099-09-15',
+      paymentDueDate: '2099-09-20',
       totalAmount: 103500,
       items: [
         {
@@ -41,7 +41,7 @@ describe('PurchaseOrdersService calculations', () => {
     });
 
     expect(result.totalAmount).toBe(90000);
-    expect(result.paymentDueDate).toEqual(new Date('2026-09-20'));
+    expect(result.paymentDueDate).toEqual(new Date('2099-09-20'));
     expect(result.items.create[0]).toMatchObject({
       quantity: 3,
       unitPrice: 30000,
@@ -64,7 +64,7 @@ describe('PurchaseOrdersService calculations', () => {
 
     const result = await purchaseOrdersService.createPurchaseOrder({
       supplier: '11111111-1111-4111-8111-111111111111',
-      expectedDeliveryDate: '2026-09-15',
+      expectedDeliveryDate: '2099-09-15',
       items: [
         {
           partId: '22222222-2222-4222-8222-222222222222',
@@ -88,7 +88,7 @@ describe('PurchaseOrdersService calculations', () => {
 
     await expect(purchaseOrdersService.createPurchaseOrder({
       supplier: '11111111-1111-4111-8111-111111111111',
-      expectedDeliveryDate: '2026-09-15',
+      expectedDeliveryDate: '2099-09-15',
       items: [
         {
           partId: '22222222-2222-4222-8222-222222222222',
@@ -105,7 +105,7 @@ describe('PurchaseOrdersService calculations', () => {
   it('rejects invalid PO quantities and prices before saving', async () => {
     await expect(purchaseOrdersService.createPurchaseOrder({
       supplier: '11111111-1111-4111-8111-111111111111',
-      expectedDeliveryDate: '2026-09-15',
+      expectedDeliveryDate: '2099-09-15',
       items: [
         {
           partId: '22222222-2222-4222-8222-222222222222',
@@ -256,20 +256,20 @@ describe('PurchaseOrdersService RFQ detail edits', () => {
     purchaseOrdersRepository.update.mockResolvedValue({
       id: 'po-1',
       status: 'RFQ Sent',
-      expectedDeliveryDate: '2026-09-15T00:00:00.000Z',
-      paymentDueDate: '2026-09-20T00:00:00.000Z',
+      expectedDeliveryDate: '2099-09-15T00:00:00.000Z',
+      paymentDueDate: '2099-09-20T00:00:00.000Z',
       totalAmount: 90000
     });
 
     await purchaseOrdersService.updatePurchaseOrderDetails('po-1', {
-      expectedDeliveryDate: '2026-09-15',
-      paymentDueDate: '2026-09-20',
+      expectedDeliveryDate: '2099-09-15',
+      paymentDueDate: '2099-09-20',
       notes: 'Updated RFQ note'
     });
 
     expect(purchaseOrdersRepository.update).toHaveBeenCalledWith('po-1', {
-      expectedDeliveryDate: new Date('2026-09-15'),
-      paymentDueDate: new Date('2026-09-20'),
+      expectedDeliveryDate: new Date('2099-09-15'),
+      paymentDueDate: new Date('2099-09-20'),
       notes: 'Updated RFQ note'
     });
   });
@@ -294,5 +294,59 @@ describe('PurchaseOrdersService.generatePONumber', () => {
 
     expect(purchaseOrdersRepository.findLatestByDate).toHaveBeenCalledWith('20261110');
     expect(poNumber).toBe('PO-20261110-0008');
+  });
+
+  const day = (offset) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return d.toLocaleDateString('en-CA');
+  };
+
+  it('rejects a changed expected arrival in the past', async () => {
+    purchaseOrdersRepository.findById = vi.fn().mockResolvedValue({
+      id: 'po-1', status: 'Draft', createdAt: new Date(), expectedDeliveryDate: new Date(day(10))
+    });
+    await expect(purchaseOrdersService.updatePurchaseOrderDetails('po-1', {
+      expectedDeliveryDate: day(-5)
+    })).rejects.toThrow(/past/);
+  });
+
+  it('allows an unchanged past expected arrival', async () => {
+    purchaseOrdersRepository.findById = vi.fn().mockResolvedValue({
+      id: 'po-1', status: 'RFQ Sent', createdAt: new Date(day(-20)), expectedDeliveryDate: new Date(day(-5))
+    });
+    purchaseOrdersRepository.update.mockResolvedValue({ id: 'po-1' });
+    await purchaseOrdersService.updatePurchaseOrderDetails('po-1', {
+      expectedDeliveryDate: day(-5), notes: 'x'
+    });
+    expect(purchaseOrdersRepository.update).toHaveBeenCalled();
+  });
+
+  it('rejects a payment deadline before the order date', async () => {
+    purchaseOrdersRepository.findById = vi.fn().mockResolvedValue({
+      id: 'po-1', status: 'Draft', createdAt: new Date(day(-2)), expectedDeliveryDate: new Date(day(5))
+    });
+    await expect(purchaseOrdersService.updatePurchaseOrderDetails('po-1', {
+      paymentDueDate: day(-10)
+    })).rejects.toThrow(/order date/);
+  });
+});
+
+describe('PurchaseOrdersService create date rules', () => {
+  const base = {
+    supplier: '11111111-1111-4111-8111-111111111111',
+    items: [{ partId: '22222222-2222-4222-8222-222222222222', name: 'Air Compressor', quantity: 1, unitPrice: 30000 }]
+  };
+
+  it('rejects a past expected arrival on create', async () => {
+    await expect(purchaseOrdersService.createPurchaseOrder({
+      ...base, expectedDeliveryDate: '2020-01-01'
+    })).rejects.toThrow(/past/);
+  });
+
+  it('rejects a past payment deadline on create', async () => {
+    await expect(purchaseOrdersService.createPurchaseOrder({
+      ...base, expectedDeliveryDate: '2099-01-01', paymentDueDate: '2020-01-01'
+    })).rejects.toThrow(/order date/);
   });
 });

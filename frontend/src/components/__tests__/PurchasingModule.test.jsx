@@ -169,6 +169,15 @@ describe('PurchasingModule RFQ and PO behavior', () => {
     expect(deadlineInput).toHaveValue('2026-09-20');
   });
 
+  it('restricts expected arrival to today and payment deadline to the order date', async () => {
+    fetchPurchaseOrders.mockResolvedValueOnce([{ ...confirmedPo, id: 'po-2', poNumber: 'PO-20260805-0002', status: 'RFQ Sent' }]);
+    renderPurchasing();
+    fireEvent.click(await screen.findByText('PO-20260805-0002'));
+
+    expect(screen.getByLabelText(/Expected Arrival/i)).toHaveAttribute('min', new Date().toLocaleDateString('en-CA'));
+    expect(screen.getByLabelText(/Payment Deadline/i)).toHaveAttribute('min', new Date('2026-08-05T00:00:00.000Z').toLocaleDateString('en-CA'));
+  });
+
   it('saves RFQ details automatically when confirming an RFQ Sent PO', async () => {
     const rfqSentPo = {
       ...confirmedPo,

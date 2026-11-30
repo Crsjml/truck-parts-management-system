@@ -41,6 +41,17 @@ const normalizeDay = (value) => {
   return date;
 };
 
+// ponytail: 1-day leniency so a UTC server doesn't reject a PH-local "today"
+const assertNotBefore = (date, floor, message) => {
+  if (!date || !floor) return;
+  const limit = normalizeDay(floor);
+  limit.setDate(limit.getDate() - 1);
+  if (normalizeDay(date) < limit) throw new Error(message);
+};
+
+const EXPECTED_PAST_MSG = "Expected arrival can't be in the past.";
+const PAYMENT_BEFORE_ORDER_MSG = 'Payment deadline must be on or after the order date.';
+
 const calculatePurchaseItems = (items) => {
   let totalCents = 0;
   const calculatedItems = items.map((item) => {
@@ -117,6 +128,10 @@ class PurchaseOrdersService {
     }
 
     const calculated = calculatePurchaseItems(items);
+    const expectedDate = parseOptionalDate(expectedDeliveryDate, 'Expected delivery date');
+    const paymentDate = parseOptionalDate(paymentDueDate, 'Payment deadline');
+    assertNotBefore(expectedDate, new Date(), EXPECTED_PAST_MSG);
+    assertNotBefore(paymentDate, new Date(), PAYMENT_BEFORE_ORDER_MSG);
 
     return retryOnUniqueViolation('poNumber', async () => {
       const poNumber = await this.generatePONumber();
@@ -124,8 +139,8 @@ class PurchaseOrdersService {
         poNumber,
         supplierId: supplier,
         totalAmount: calculated.totalAmount,
-        expectedDeliveryDate: parseOptionalDate(expectedDeliveryDate, 'Expected delivery date'),
-        paymentDueDate: parseOptionalDate(paymentDueDate, 'Payment deadline'),
+        expectedDeliveryDate: expectedDate,
+        paymentDueDate: paymentDate,
         notes: notes?.trim() || '',
         sourceRfq: sourceRfq?.trim() || '',
         createdBy: createdBy?.trim() || 'Admin',
@@ -289,9 +304,13 @@ class PurchaseOrdersService {
     if (Object.prototype.hasOwnProperty.call(data, 'expectedDeliveryDate')) {
       if (!data.expectedDeliveryDate) throw new Error('Expected delivery date is required.');
       updateData.expectedDeliveryDate = parseOptionalDate(data.expectedDeliveryDate, 'Expected delivery date');
+      const changed = !po.expectedDeliveryDate
+        || normalizeDay(po.expectedDeliveryDate).getTime() !== normalizeDay(updateData.expectedDeliveryDate).getTime();
+      if (changed) assertNotBefore(updateData.expectedDeliveryDate, new Date(), EXPECTED_PAST_MSG);
     }
     if (Object.prototype.hasOwnProperty.call(data, 'paymentDueDate')) {
       updateData.paymentDueDate = parseOptionalDate(data.paymentDueDate, 'Payment deadline');
+      assertNotBefore(updateData.paymentDueDate, po.createdAt, PAYMENT_BEFORE_ORDER_MSG);
     }
     if (Object.prototype.hasOwnProperty.call(data, 'notes')) {
       updateData.notes = data.notes?.trim() || '';
