@@ -209,6 +209,20 @@ describe('PurchasingModule RFQ and PO behavior', () => {
     });
   });
 
+  it('asks in-app before cancelling a PO and skips the status update when dismissed', async () => {
+    fetchPurchaseOrders.mockResolvedValueOnce([{ ...confirmedPo, id: 'po-2', poNumber: 'PO-20260805-0002', status: 'RFQ Sent' }]);
+    renderPurchasing();
+
+    fireEvent.click(await screen.findByText('PO-20260805-0002'));
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
+
+    const dialog = await screen.findByRole('dialog', { name: /Cancel PO-20260805-0002\?/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Cancel$/i }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Cancel PO-20260805-0002\?/ })).not.toBeInTheDocument());
+    expect(updatePurchaseOrderStatus).not.toHaveBeenCalled();
+  });
+
   it('sends saved quoted prices through the existing explicit save action', async () => {
     renderPurchasing();
 

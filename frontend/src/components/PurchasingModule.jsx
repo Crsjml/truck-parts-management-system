@@ -17,6 +17,7 @@ import {
   fetchCategoriesList, fetchNextSku
 } from '../authStore';
 import AddPartDrawer from './AddPartDrawer';
+import { ConfirmDialog, emptyConfirmDialog } from './ui/ConfirmDialog';
 import CompatibilityEditor from './inventory/CompatibilityEditor';
 import FitmentTag from './ui/FitmentTag';
 import { normalizeCompatibilityRows, compatibilityRowsToPayload, compatibilityRowsToSummary } from '../utils/compatibilityModels';
@@ -155,6 +156,15 @@ const isLowStock = (part) => availableStock(part) <= (Number(part?.minStock) || 
 
 export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, transactions, transactionsLoading = false, onAddPart, onEditPart, onDeletePart, categories, showToast }) {
   const { formatCurrency, formatBaseCurrency = formatCurrency, settings } = useSettings();
+  const [confirmDialog, setConfirmDialog] = useState(emptyConfirmDialog);
+  // Resolves true on confirm, false on dismiss. ConfirmDialog calls onClose before onConfirm,
+  // so the false is deferred a microtask and loses to resolve(true).
+  const askConfirm = (opts) => new Promise((resolve) => setConfirmDialog({
+    ...emptyConfirmDialog(), ...opts, isOpen: true,
+    onConfirm: () => resolve(true),
+    resolve: () => queueMicrotask(() => resolve(false))
+  }));
+  const closeConfirmDialog = () => { confirmDialog.resolve?.(); setConfirmDialog(emptyConfirmDialog()); };
   const [activeSection, setActiveSection] = useState('orders'); // 'orders' | 'products' | 'reports'
   const purchasingHeaderRef = useRef(null);
   const [drillBanner, setDrillBanner] = useState(null); // { section, text } set when arriving from Reports
@@ -372,6 +382,7 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
           setDefectModalItem(null);
           return;
         }
+        if (confirmDialog.isOpen) return;
         if (isPoModalOpen) {
           setIsPoModalOpen(false);
         }
@@ -379,11 +390,11 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPoModalOpen, defectModalItem]);
+  }, [isPoModalOpen, defectModalItem, confirmDialog.isOpen]);
 
   useDialogFocus(productDialogRef, {
     isOpen: isProductModalOpen,
-    onClose: () => requestCloseProductModal(),
+    onClose: () => { if (!confirmDialog.isOpen) requestCloseProductModal(); },
     initialFocus: '[data-product-close]'
   });
 
@@ -582,7 +593,7 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
   };
 
   const doArchiveSupplier = async (id, name) => {
-    if (!confirm(`Archive supplier "${name}"? They will be hidden but preserved.`)) return;
+    if (!(await askConfirm({ title: `Archive supplier "${name}"?`, message: 'They will be hidden but preserved.', confirmText: 'Archive' }))) return;
     const res = await archiveSupplier(id);
     if (res.ok) { setSuppliers(prev => prev.map(s => s.id === id ? { ...s, archived: true } : s)); setIsSupplierModalOpen(false); onAddLog('system', `Archived supplier: ${name}`); }
     else alert(res.error);
@@ -738,8 +749,17 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
   };
 
   const updatePoStatus = async (id, status, poNumber) => {
-    if (status === 'Received' && !confirm(`Confirming receipt for ${poNumber} will increment stock. Proceed?`)) return;
-    if (status === 'Cancelled' && !confirm(`Cancel ${poNumber}?`)) return;
+    if (status === 'Received' && !(await askConfirm({
+      title: `Receive products for ${poNumber}?`,
+      message: `${viewingPo?.items?.length ?? 0} items will be added to stock. This can't be undone.`,
+      confirmText: 'Receive & add stock'
+    }))) return;
+    if (status === 'Cancelled' && !(await askConfirm({
+      title: `Cancel ${poNumber}?`,
+      message: "The order will be closed and can't be reopened.",
+      confirmText: 'Cancel order',
+      tone: 'destructive'
+    }))) return;
 
     if (status === 'Confirmed' && viewingPo && ['Draft', 'RFQ Sent'].includes(viewingPo.status)) {
       if (!poForm.expectedDeliveryDate) return notifyError('Expected delivery date is required.');
@@ -938,7 +958,12 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
 
   const handleReturnToSupplier = useCallback(async () => {
     if (!viewingPo) return;
-    if (!confirm('Return this order to the supplier? It will stay blocked from Received until a replacement is confirmed.')) return;
+    if (!(await askConfirm({
+      title: 'Send back to supplier?',
+      message: 'It will stay blocked from Received until a replacement is confirmed.',
+      confirmText: 'Send back',
+      tone: 'destructive'
+    }))) return;
 
     const res = await returnPoToSupplier(viewingPo.id);
     if (res.ok) {
@@ -2512,7 +2537,7 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
                       {savingProduct ? <CircleNotch weight="bold" className="w-4 h-4 animate-spin" /> : <CheckCircle weight="bold" className="w-4 h-4" />}
                       {savingProduct ? 'Saving...' : 'Save'}
                     </button>
-                    <button onClick={async () => { if (confirm('Archive this product? It will be hidden but preserved.')) { await onDeletePart(viewingPart.id); await loadArchivedParts(); closeProductModal(); } }} className="px-3 py-1.5 text-sm font-bold rounded-lg border border-border text-muted-foreground hover:text-amber-400 hover:border-amber-500/30 hover:bg-amber-500/10 transition-all flex items-center gap-1.5">
+                    <button onClick={async () => { if (await askConfirm({ title: 'Archive this product?', message: 'It will be hidden but preserved.', confirmText: 'Archive' })) { await onDeletePart(viewingPart.id); await loadArchivedParts(); closeProductModal(); } }} className="px-3 py-1.5 text-sm font-bold rounded-lg border border-border text-muted-foreground hover:text-amber-400 hover:border-amber-500/30 hover:bg-amber-500/10 transition-all flex items-center gap-1.5">
                       <Archive weight="bold" className="w-4 h-4" /> Archive
                     </button>
                   </div>
@@ -2901,6 +2926,16 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
         </div>,
         document.body
       )}
+
+      <ConfirmDialog
+        isOpen={confirmDialog.isOpen}
+        onClose={closeConfirmDialog}
+        onConfirm={confirmDialog.onConfirm}
+        title={confirmDialog.title}
+        message={confirmDialog.message}
+        confirmText={confirmDialog.confirmText}
+        tone={confirmDialog.tone}
+      />
         </div>
       );
 }
