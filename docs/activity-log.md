@@ -37,3 +37,10 @@
   - Added a Playwright e2e spec (mock and live modes) and documented setup, env vars and troubleshooting in `README.md`.
 - **Rationale:** Local-only model (no paid APIs) with no schema change; internal data can never reach the model or the customer.
 
+
+## [2026-11-30] Consolidated local document-numbering work onto origin/master
+- **Goal:** Land the local SKU / OEM / document-numbering work on the rewritten `origin/master` (branch `feat/document-numbering`, ticket TTP-75).
+- **Actions Taken:**
+  - origin/master already implements this feature (`recordFormats.js` CAT-PRT-##### SKUs, `normalizeOemNumbers`, `nextInvoiceNumber`, `clientRef`, SA- numbers), so the local CATEGORY-PARTTYPE-##### scheme, `documentNumber.js`, `idempotencyKey` and the SkuField / OEM chip editor were not ported.
+  - Kept: PurchaseOrdersService on `retryOnUniqueViolation`, zod `issues` in validation errors, invoice/POS service tests, receipt line SKU, dashboard stale-selection pruning, `docs/data-formats.md` (rewritten), and migration `20261130000000_standardize_document_numbering` (creates the columns schema.prisma already declares).
+  - Backups: `backup/master-pre-consolidation`, `backup/TTP-28-pre-consolidation`.
