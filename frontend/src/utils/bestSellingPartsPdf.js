@@ -4,7 +4,7 @@
 // BestSellingPartsReport.jsx renders on screen (rankPartsBySales + part
 // lookup) so the PDF totals always match the dashboard.
 import {
-  jsPDF, safe, masthead, paginate, openTable, totalCell, qty, formatMoney, formatDate, formatDateTime
+  jsPDF, safe, emptyRow, masthead, paginate, openTable, totalCell, qty, formatMoney, formatDate, formatDateTime
 } from './pdf/reportPdfKit';
 
 // The on-screen badge uses ▲/▼, which jsPDF's built-in Helvetica cannot
@@ -21,7 +21,7 @@ const COLUMNS = [
   { head: 'MOVE', align: 'center', width: 15 },
   { head: 'SKU', mono: true, width: 32 },
   { head: 'PART NAME' },
-  { head: 'OEM/MPN', mono: true, width: 28 },
+  { head: 'OEM/MPN', mono: true, width: 30 },
   { head: 'CATEGORY', width: 34 },
   { head: 'STOCK\nAVAILABLE', align: 'right', mono: true, width: 20 },
   { head: 'UNITS\nSOLD', align: 'right', mono: true, width: 20 },
@@ -43,18 +43,18 @@ export function buildBestSellingPartsPdf(ranked, { dateRange }) {
   openTable(doc, {
     startY: 40,
     columns: COLUMNS,
-    body: ranked.map((item) => [
+    body: !ranked.length ? [emptyRow(COLUMNS.length, 'No parts sold in this period.')] : ranked.map((item) => [
       item.rank,
       momentumText(item.rankDelta),
-      safe(item.sku, 13) || 'N/A',
-      safe(item.name, 40),
-      safe(item.oem, 14) || 'N/A',
-      safe(item.category, 18) || 'Uncategorized',
+      safe(item.sku, 40) || 'N/A',
+      safe(item.name, 120),
+      safe(item.oem, 40) || 'N/A',
+      safe(item.category, 60) || 'Uncategorized',
       qty(item.available ?? item.stock),
       qty(item.quantity),
       formatMoney(item.revenue)
     ]),
-    foot: [[
+    foot: !ranked.length ? [] : [[
       { content: 'GRAND TOTAL', colSpan: 7, styles: { halign: 'right' }, bold: true },
       totalCell(totalUnits.toLocaleString('en-US'), 'double', true),
       totalCell(formatMoney(totalRevenue), 'double', true)
@@ -63,7 +63,9 @@ export function buildBestSellingPartsPdf(ranked, { dateRange }) {
 
   paginate(doc, {
     title: 'BEST-SELLING PARTS REPORT', dateLine, abbrev: ['OEM', 'MOVE'],
-    notes: `Showing 1 to ${ranked.length} of ${ranked.length} parts, ranked by units sold.`
+    notes: ranked.length
+      ? `Showing 1 to ${ranked.length} of ${ranked.length} parts, ranked by units sold.`
+      : 'Showing 0 of 0 parts.'
   });
   doc.save(`Best_Selling_Parts_${formatDate(dateRange.end).replace(/\//g, '-')}.pdf`);
 }

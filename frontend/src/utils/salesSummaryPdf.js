@@ -94,7 +94,7 @@ function mixTables(doc, s, startY, formatCurrency) {
     startY, margin: { right: HALF_SPLIT },
     columns: [{ head: 'PAYMENT\nMETHOD' }, { head: 'AMOUNT', align: 'right', mono: true }, { head: 'SHARE', align: 'right', mono: true, width: 18 }],
     body: s.paymentMix.length
-      ? s.paymentMix.map((m) => [safe(m.label, 14), formatCurrency(m.amount), `${m.percentage.toFixed(1)}%`])
+      ? s.paymentMix.map((m) => [safe(m.label, 40), formatCurrency(m.amount), `${m.percentage.toFixed(1)}%`])
       : [['No payment data', '', '']],
     foot: [[{ content: 'TOTAL', bold: true }, totalCell(formatCurrency(s.kpis.revenue), 'double', true), totalCell('100.0%', 'double', true)]]
   });
@@ -103,7 +103,7 @@ function mixTables(doc, s, startY, formatCurrency) {
   openTable(doc, {
     startY, margin: { left: HALF_SPLIT },
     columns: [{ head: 'ORDER\nSTATUS' }, { head: 'COUNT', align: 'right', mono: true, width: 20 }],
-    body: s.orderStatuses.length ? s.orderStatuses.map((o) => [safe(o.name, 18), qty(o.count)]) : [['No orders', '']],
+    body: s.orderStatuses.length ? s.orderStatuses.map((o) => [safe(o.name, 40), qty(o.count)]) : [['No orders', '']],
     foot: [[{ content: 'TOTAL', bold: true }, totalCell(statusTotal, 'double', true)]]
   });
   return Math.max(payY, doc.lastAutoTable.finalY);

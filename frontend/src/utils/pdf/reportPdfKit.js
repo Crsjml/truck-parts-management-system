@@ -35,15 +35,16 @@ const NON_WINANSI = /[^ -~\u00A0-\u00FF\u20AC\u201A\u0192\u201E\u2026\u2020\u202
 
 // Sanitize user-supplied strings before rendering into any PDF.
 // Strips control characters, maps the peso sign to "PHP", replaces other
-// non-WinAnsi code points with "?", and caps length to prevent abuse.
+// non-WinAnsi code points with "?", and caps length to prevent abuse. A value
+// that gets cut ends in "…" (in WinAnsi) so truncation is never silent.
 export function safe(value, maxLen = 200) {
   if (value == null) return '';
-  return String(value)
+  const clean = String(value)
     // eslint-disable-next-line no-control-regex -- deliberately stripping control chars
     .replace(/[\x00-\x1F\x7F]/g, '')
     .replace(/(?:PHP\s*)?\u20B1\s*/g, 'PHP ')
-    .replace(NON_WINANSI, '?')
-    .slice(0, maxLen);
+    .replace(NON_WINANSI, '?');
+  return clean.length > maxLen ? clean.slice(0, Math.max(0, maxLen - 1)).trimEnd() + '…' : clean;
 }
 
 // Start of a block `needed` mm tall at `y`: returns `y`, or — if it would run
@@ -214,7 +215,7 @@ function withBold(rows) {
 
 // columns: [{ head, align: 'left'|'right'|'center', mono, width }]
 // Heading alignment always matches its column (numbers right-justified).
-export function openTable(doc, { columns, body, foot = [], startY, margin = {}, rowRules = true }) {
+export function openTable(doc, { columns, body, foot = [], startY, margin = {}, rowRules = true, willDrawCell }) {
   autoTable(doc, {
     startY,
     theme: 'plain',
@@ -229,9 +230,15 @@ export function openTable(doc, { columns, body, foot = [], startY, margin = {}, 
     columnStyles: Object.fromEntries(columns.map((c, i) => [i, columnStyle(c)])),
     margin: { left: MARGIN, right: MARGIN, top: RUNNING_HEADER_TOP, bottom: FOOTER_H + 4, ...margin },
     didParseCell: ({ cell }) => { cell.text = cell.text.map((t) => safe(t, Infinity)); },
+    willDrawCell,
     didDrawCell: (data) => drawCellRules(doc, data, rowRules)
   });
   return doc.lastAutoTable.finalY;
+}
+
+// Single full-width placeholder row for a table with no data rows.
+export function emptyRow(colCount, text) {
+  return [{ content: text, colSpan: colCount, styles: { halign: 'left', fontStyle: 'italic', textColor: INK_2 } }];
 }
 
 // A monospaced, right-aligned total cell that sits under its money column.

@@ -89,6 +89,63 @@ describe('buildSlowMovingStockPdf', () => {
   });
 });
 
+describe('buildSlowMovingStockPdf layout', () => {
+  beforeEach(() => { saved.length = 0; });
+  const bodyRows = () => saved[0].doc.lastAutoTable.body;
+  const lines = (row, col) => row.cells[col].text.filter(Boolean);
+
+  it('keeps LAST SALE on one line for aged rows', () => {
+    buildSlowMovingStockPdf(
+      [{ name: 'Old Part', sku: 'A-1', category: 'Misc', stock: 1, price: 1, daysSinceLastSale: 120 }],
+      { dateRange: range }
+    );
+    const row = bodyRows()[0];
+    expect(row.cells[6].text).toEqual(['120 days ago']);
+  });
+
+  it('keeps PHP 99,999,999.99 on one line in the money columns', () => {
+    buildSlowMovingStockPdf(
+      [{ name: 'Gold Part', sku: 'A-1', category: 'Misc', stock: 1, price: 99999999.99, daysSinceLastSale: 5 }],
+      { dateRange: range }
+    );
+    const { body, foot } = saved[0].doc.lastAutoTable;
+    [body[0], body[1], foot[0]].forEach((row) => {
+      const cell = row.cells[5];
+      expect(cell.text).toEqual(['PHP 99,999,999.99']);
+    });
+    expect(foot[0].cells[5].text).toHaveLength(1);
+  });
+
+  it('formats quantities with thousands separators in rows and totals', () => {
+    buildSlowMovingStockPdf(
+      [
+        { name: 'A', sku: 'A-1', category: 'Misc', stock: 1000, price: 1, daysSinceLastSale: 5 },
+        { name: 'B', sku: 'A-2', category: 'Misc', stock: 38996, price: 1, daysSinceLastSale: 5 }
+      ],
+      { dateRange: range }
+    );
+    const { body, foot } = saved[0].doc.lastAutoTable;
+    expect(body[0].cells[4].text).toEqual(['1,000']);
+    expect(body[1].cells[4].text).toEqual(['38,996']);
+    expect(body[2].cells[4].text).toEqual(['39,996']); // subtotal
+    expect(foot[0].cells[4].text).toEqual(['39,996']);
+  });
+
+  it('repeats the category on the first row of every continuation page', () => {
+    const many = Array.from({ length: 120 }, (_, i) => ({
+      name: `Part ${i}`, sku: `S-${i}`, category: 'Cooling', stock: 3, price: 10, daysSinceLastSale: 40
+    }));
+    buildSlowMovingStockPdf(many, { dateRange: range });
+    const rows = bodyRows();
+    expect(saved[0].doc.getNumberOfPages()).toBeGreaterThan(1);
+    const starts = rows.filter((r, i) => i > 0 && r.cells[0].y < rows[i - 1].cells[0].y && !r.cells[0].text.join('').includes('SUBTOTAL'));
+    expect(starts.length).toBeGreaterThan(0);
+    starts.forEach((r) => expect(lines(r, 0)).toEqual(['Cooling']));
+    // mid-page rows of the same group stay blank
+    expect(lines(rows[1], 0)).toEqual([]);
+  });
+});
+
 describe('lastSaleText', () => {
   it('reads Never sold, Today, and N days ago', () => {
     expect(lastSaleText(null)).toBe('Never sold');

@@ -194,3 +194,72 @@ describe('HIGH-severity PDF regressions', () => {
     }
   });
 });
+
+describe('MEDIUM-severity PDF regressions', () => {
+  beforeEach(() => { outputs.length = 0; });
+  const strings = (doc) => doc.texts.flatMap((t) => t.s);
+  const cells = (doc, section = 'body') => doc.lastAutoTable[section].flatMap((r) => Object.values(r.cells));
+  const ID30 = 'SKU-ABCDEFGHIJ-1234567890-XYZ99';
+  const BIG = 99999999.99;
+  const money = (v) => 'PHP ' + v.toLocaleString('en-US', { minimumFractionDigits: 2 });
+  const poItem = (o = {}) => ({ sku: 'BRK-PAD-00001', name: 'Brake Pad Set', quantity: 1, unitPrice: BIG, subtotal: BIG, part: { oem: '898' }, ...o });
+
+  it('safe() marks a cut with an ellipsis within maxLen, and leaves short values alone', () => {
+    expect(safe('abcdefghij', 5)).toBe('abcd…');
+    expect(safe('abcdefghij', 5)).toHaveLength(5);
+    expect(safe('abcde', 5)).toBe('abcde');
+    expect(safe('x'.repeat(500), Infinity)).toHaveLength(500);
+  });
+
+  it('po: long description wraps in full instead of being cut at 28 chars', () => {
+    const name = 'Heavy Duty Front Axle Left Hand Outer Wheel Bearing Seal Kit';
+    buildPurchaseOrderPdf({ poNumber: 'PO-20261110-0001', status: 'PARTIALLY_RECEIVED', supplier: { name: 'X' }, totalAmount: 1, items: [poItem({ name })] });
+    const desc = outputs[0].lastAutoTable.body[0].cells[3];
+    expect(desc.text.join(' ')).toBe(name);
+    expect(desc.text.length).toBeGreaterThan(1);
+    // status enum shown in full, not cut at 14
+    expect(strings(outputs[0])).toContain('Status : PARTIALLY RECEIVED');
+  });
+
+  it('po/invoice/rfq/best-selling: 30-char SKU and OEM are printed intact', () => {
+    buildPurchaseOrderPdf({ poNumber: 'PO-1', supplier: { name: 'X' }, totalAmount: 1, items: [poItem({ sku: ID30, part: { oem: ID30 } })] });
+    buildInvoicePdf({ subtotal: 1, taxAmount: 0, total: 1, items: [{ sku: ID30, name: 'P', price: 1, quantity: 1 }] }, { formatCurrency });
+    buildRfqPdf({ poNumber: 'RFQ-1', items: [poItem({ sku: ID30 })] });
+    buildBestSellingPartsPdf([{ ...rankedRows(1)[0], sku: ID30, oem: ID30 }], { dateRange: range });
+    // a 30-char ID may wrap inside its column, but every character must survive
+    const whole = (doc) => cells(doc).filter((c) => c.text.join('') === ID30).length;
+    const [po, inv, rfq, best] = outputs;
+    expect(whole(po)).toBe(2);
+    expect(whole(inv)).toBe(1);
+    expect(whole(rfq)).toBe(1);
+    expect(whole(best)).toBe(2);
+  });
+
+  it('invoice and po: PHP 99,999,999.99 fits one line in the money columns', () => {
+    buildInvoicePdf({ subtotal: BIG, taxAmount: 0, total: BIG, items: [{ sku: 'A', name: 'P', price: BIG, quantity: 1 }] },
+      { formatCurrency: money });
+    buildPurchaseOrderPdf({ poNumber: 'PO-1', supplier: { name: 'X' }, totalAmount: BIG, items: [poItem()] });
+    outputs.forEach((doc) => {
+      const moneyCells = cells(doc).filter((c) => c.text.join('').includes('99,999,999.99'));
+      expect(moneyCells.length).toBeGreaterThanOrEqual(2);
+      moneyCells.forEach((c) => expect(c.text).toEqual([money(BIG)]));
+      cells(doc, 'foot').filter((c) => c.text.join('').includes('99,999,999.99')).forEach((c) => expect(c.text).toHaveLength(1));
+    });
+  });
+
+  it('empty invoice/po/rfq/best-selling show a placeholder row; empty invoice has no negative net total', () => {
+    buildInvoicePdf({ subtotal: 0, discount: 100, taxAmount: 0, total: -100, items: [] }, { formatCurrency });
+    buildPurchaseOrderPdf({ poNumber: 'PO-1', supplier: { name: 'X' }, totalAmount: 0, items: [] });
+    buildRfqPdf({ poNumber: 'RFQ-1', items: [] });
+    buildBestSellingPartsPdf([], { dateRange: range });
+    const [inv, po, rfq, best] = outputs;
+    expect(cells(inv)[0].text).toEqual(['No items on this invoice.']);
+    expect(cells(po)[0].text).toEqual(['No line items.']);
+    expect(cells(rfq)[0].text).toEqual(['No line items.']);
+    expect(cells(best)[0].text).toEqual(['No parts sold in this period.']);
+    expect(text(inv)).not.toContain('NET TOTAL');
+    expect(strings(inv).join('')).not.toContain('-PHP 100.00');
+    expect(strings(best).join('|')).not.toContain('Showing 1 to 0');
+    expect(text(best)).toContain('Showing 0 of 0 parts');
+  });
+});
