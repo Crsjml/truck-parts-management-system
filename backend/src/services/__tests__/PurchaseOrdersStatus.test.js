@@ -39,7 +39,7 @@ describe('PurchaseOrdersService.updatePOStatus (regression)', () => {
   });
 
   it('stamps confirmationDate once when an order is Confirmed', async () => {
-    repo.__tx = makeTx(po);
+    repo.__tx = makeTx({ ...po, status: 'RFQ Sent' });
     const result = await service.updatePOStatus('po-1', 'Confirmed');
     expect(result.confirmationDate).toBeInstanceOf(Date);
     expect(repo.__tx.part.update).not.toHaveBeenCalled();
@@ -52,6 +52,7 @@ describe('PurchaseOrdersService.updatePOStatus (regression)', () => {
 
   it.each([
     ['Draft', 'Received'],
+    ['Draft', 'Confirmed'],
     ['RFQ Sent', 'Received'],
     ['Problem Reported', 'Received'],
     ['Confirmed', 'Draft'],
@@ -64,7 +65,7 @@ describe('PurchaseOrdersService.updatePOStatus (regression)', () => {
   });
 
   it.each([
-    ['Draft', 'RFQ Sent'], ['Draft', 'Confirmed'], ['Draft', 'Cancelled'],
+    ['Draft', 'RFQ Sent'], ['Draft', 'Cancelled'],
     ['RFQ Sent', 'Confirmed'], ['RFQ Sent', 'Cancelled'],
     ['Confirmed', 'Received'], ['Confirmed', 'Cancelled']
   ])('allows %s -> %s', async (from, to) => {

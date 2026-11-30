@@ -98,7 +98,7 @@ const withPaymentStatus = (po, today) => ({
 // Draft -> RFQ Sent -> Confirmed -> Received; no skipping. Problem Reported / Returned to Supplier
 // are set by reportItemProblem / resolve / return flows, so only Cancelled is manual from there.
 const PO_TRANSITIONS = {
-  Draft: ['RFQ Sent', 'Confirmed', 'Cancelled'],
+  Draft: ['RFQ Sent', 'Cancelled'],
   'RFQ Sent': ['Confirmed', 'Cancelled'],
   Confirmed: ['Received', 'Cancelled'],
   'Problem Reported': ['Cancelled'],

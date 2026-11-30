@@ -116,6 +116,17 @@ const parseIssueNote = (note = '') => {
 };
 
 // Statuses shown on the Purchase Orders tab (everything past the RFQ stage).
+const STAGE_HINT = {
+  Draft: 'Next: download the RFQ PDF, send it to the supplier, then mark RFQ sent.',
+  'RFQ Sent': 'Waiting on supplier quote. Enter quoted prices, then confirm.',
+  Confirmed: 'Check off each delivered item, then receive to add stock.',
+  Received: 'Stock added.'
+};
+const FOOTER_BTN = 'px-4 py-2 text-sm font-bold rounded-xl transition-colors disabled:opacity-50';
+const FOOTER_SECONDARY = `${FOOTER_BTN} bg-secondary border border-border hover:bg-secondary/80 text-foreground`;
+const FOOTER_PRIMARY = `${FOOTER_BTN} bg-accent hover:bg-accent/90 text-white`;
+const FOOTER_DANGER = `${FOOTER_BTN} bg-destructive/10 border border-destructive/30 hover:bg-destructive/20 text-alarm-text`;
+
 const PO_TAB_STATUSES = ['Confirmed', 'Received', 'Cancelled', 'Problem Reported', 'Returned to Supplier'];
 
 
@@ -1288,7 +1299,7 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
   };
 
   const visiblePoTotal = poForm.items.reduce((sum, item) => {
-    if (viewingPo?.status === 'Confirmed') {
+    if (['RFQ Sent', 'Confirmed'].includes(viewingPo?.status)) {
       return sum + lineSubtotal(item.quantity, getQuotedUnitPrice(item));
     }
     return sum + toMoney(item.subtotal ?? lineSubtotal(item.quantity, item.unitPrice));
@@ -1965,6 +1976,16 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <StatusBadge status={viewingPo.status} />
                     <StatusBadge status={viewingPo.billingStatus || 'Waiting Bills'} />
+                    {viewingPo.billingStatus === 'Waiting Bills' && ['Confirmed', 'Received'].includes(viewingPo.status) && (
+                      <button
+                        type="button"
+                        onClick={() => updateBillingStatus(viewingPo.id, 'Bills Received')}
+                        className="text-xs font-bold text-accent hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        title="The supplier's bill/invoice has arrived. Needed before paying the supplier."
+                      >
+                        Mark invoice received
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -2129,6 +2150,7 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
                       {poForm.items.map((item, idx) => {
                         const isDelivered = deliveredItems.has(item.id);
                         const isConfirmed = viewingPo?.status === 'Confirmed';
+                        const isQuotable = ['RFQ Sent', 'Confirmed'].includes(viewingPo?.status);
                         return (
                           <tr key={idx} className={`hover:bg-muted/50 transition-colors ${isConfirmed && isDelivered ? 'bg-emerald-500/10 dark:bg-emerald-500/15' : ''}`}>
                             <td className="py-3.5 px-4 font-medium text-foreground">
@@ -2144,7 +2166,7 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
                             </td>
                             <td className="py-3.5 px-4 text-right font-mono font-medium">{item.quantity}</td>
                             <td className="py-3.5 px-4 text-right font-mono">
-                              {isConfirmed ? (
+                              {isQuotable ? (
                                 <input
                                   type="number"
                                   min="0"
@@ -2158,7 +2180,7 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
                               )}
                             </td>
                             <td className="py-3.5 px-4 text-right font-mono font-bold text-foreground">
-                              {isConfirmed
+                              {isQuotable
                                 ? formatCurrency(lineSubtotal(item.quantity, getQuotedUnitPrice(item)))
                                 : formatCurrency(item.subtotal)}
                             </td>
@@ -2285,29 +2307,33 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
                     <span className="text-xl font-display font-extrabold text-foreground">{formatCurrency(visiblePoTotal)}</span>
                   </div>
 
+                  {viewingPo && STAGE_HINT[viewingPo.status] && (
+                    <p className="w-full text-xs text-muted-foreground text-right">{STAGE_HINT[viewingPo.status]}</p>
+                  )}
+
                   {/* Structured Action Bar */}
                   <div className="w-full flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 pt-2">
                     {/* Left: PDF / Utility Actions */}
                     <div className="flex items-center gap-2">
-                      {viewingPo && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => generateRfqPDF(viewingPo)}
-                            className="px-3.5 py-2 bg-secondary border border-border hover:bg-secondary/80 text-foreground text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all shadow-sm"
-                            title="Download RFQ PDF (for supplier)"
-                          >
-                            <FilePdf weight="duotone" className="w-4 h-4 text-cyan-600 dark:text-cyan-400" /> RFQ PDF
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => generatePDF(viewingPo)}
-                            className="px-3.5 py-2 bg-secondary border border-border hover:bg-secondary/80 text-foreground text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all shadow-sm"
-                            title="Download PO PDF"
-                          >
-                            <FilePdf weight="duotone" className="w-4 h-4 text-accent" /> PO PDF
-                          </button>
-                        </>
+                      {viewingPo && ['Draft', 'RFQ Sent'].includes(viewingPo.status) && (
+                        <button
+                          type="button"
+                          onClick={() => generateRfqPDF(viewingPo)}
+                          className="px-3.5 py-2 bg-secondary border border-border hover:bg-secondary/80 text-foreground text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors"
+                          title="Price request to send the supplier. No prices are binding yet."
+                        >
+                          <FilePdf weight="duotone" className="w-4 h-4 text-cyan-600 dark:text-cyan-400" /> RFQ PDF
+                        </button>
+                      )}
+                      {viewingPo && !['Draft', 'RFQ Sent'].includes(viewingPo.status) && (
+                        <button
+                          type="button"
+                          onClick={() => generatePDF(viewingPo)}
+                          className="px-3.5 py-2 bg-secondary border border-border hover:bg-secondary/80 text-foreground text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors"
+                          title="Official purchase order with agreed prices."
+                        >
+                          <FilePdf weight="duotone" className="w-4 h-4 text-accent" /> PO PDF
+                        </button>
                       )}
                     </div>
 
@@ -2332,148 +2358,65 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
                         </>
                       ) : (
                         <>
-                          {/* Draft Stage Buttons */}
                           {viewingPo.status === 'Draft' && (
                             <>
-                              <button
-                                type="button"
-                                onClick={saveRfqDetails}
-                                className="px-4 py-2 bg-secondary border border-border hover:bg-secondary/80 text-foreground text-sm font-bold rounded-xl transition-colors"
-                              >
-                                Save Draft
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => updatePoStatus(viewingPo.id, 'Cancelled', viewingPo.poNumber)}
-                                className="px-4 py-2 bg-red-500/10 dark:bg-red-500/20 border border-red-500/30 hover:bg-red-500/20 text-red-700 dark:text-red-400 text-sm font-bold rounded-xl transition-colors"
-                              >
-                                Cancel
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => updatePoStatus(viewingPo.id, 'RFQ Sent', viewingPo.poNumber)}
-                                className="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 dark:bg-cyan-500 dark:hover:bg-cyan-600 text-white text-sm font-bold rounded-xl transition-all shadow-sm active:scale-95"
-                              >
-                                Send RFQ
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => updatePoStatus(viewingPo.id, 'Confirmed', viewingPo.poNumber)}
-                                className="px-4 py-2 bg-accent hover:bg-accent/90 text-white text-sm font-bold rounded-xl transition-all shadow-sm active:scale-95"
-                              >
-                                Confirm Order
-                              </button>
+                              <button type="button" onClick={() => updatePoStatus(viewingPo.id, 'Cancelled', viewingPo.poNumber)} className={FOOTER_DANGER} title="Cancel this order. Can't be undone.">Cancel</button>
+                              <button type="button" onClick={saveRfqDetails} className={FOOTER_SECONDARY} title="Save dates and notes. Doesn't change the stage.">Save Draft</button>
+                              <button type="button" onClick={() => updatePoStatus(viewingPo.id, 'RFQ Sent', viewingPo.poNumber)} className={FOOTER_PRIMARY} title="Mark the RFQ as sent to the supplier.">Send RFQ</button>
                             </>
                           )}
 
-                          {/* RFQ Sent Stage Buttons */}
                           {viewingPo.status === 'RFQ Sent' && (
                             <>
-                              <button
-                                type="button"
-                                onClick={saveRfqDetails}
-                                className="px-4 py-2 bg-secondary border border-border hover:bg-secondary/80 text-foreground text-sm font-bold rounded-xl transition-colors"
-                              >
-                                Save Draft
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => updatePoStatus(viewingPo.id, 'Cancelled', viewingPo.poNumber)}
-                                className="px-4 py-2 bg-red-500/10 dark:bg-red-500/20 border border-red-500/30 hover:bg-red-500/20 text-red-700 dark:text-red-400 text-sm font-bold rounded-xl transition-colors"
-                              >
-                                Cancel
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => updatePoStatus(viewingPo.id, 'Confirmed', viewingPo.poNumber)}
-                                className="px-4 py-2 bg-accent hover:bg-accent/90 text-white text-sm font-bold rounded-xl transition-all shadow-sm active:scale-95"
-                              >
-                                Confirm Order
-                              </button>
+                              <button type="button" onClick={() => updatePoStatus(viewingPo.id, 'Cancelled', viewingPo.poNumber)} className={FOOTER_DANGER} title="Cancel this order. Can't be undone.">Cancel</button>
+                              <button type="button" onClick={saveRfqDetails} className={FOOTER_SECONDARY} title="Save dates and notes. Doesn't change the stage.">Save Draft</button>
+                              <button type="button" onClick={saveQuotedPrices} disabled={savingPrices} className={FOOTER_SECONDARY} title="Record the unit prices the supplier quoted.">Save Quoted Prices</button>
+                              <button type="button" onClick={() => updatePoStatus(viewingPo.id, 'Confirmed', viewingPo.poNumber)} className={FOOTER_PRIMARY} title="Lock in prices and dates. The order becomes binding.">Confirm Order</button>
                             </>
                           )}
 
-                          {/* Confirmed Stage Buttons */}
-                          {viewingPo.status === 'Confirmed' && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={saveQuotedPrices}
-                                disabled={savingPrices}
-                                className="px-4 py-2 bg-amber-500/10 dark:bg-amber-500/20 border border-amber-500/30 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-sm font-bold rounded-xl flex items-center gap-1.5 disabled:opacity-50 transition-colors"
-                              >
-                                {savingPrices ? <span className="w-4 h-4 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" /> : <CurrencyDollar weight="bold" className="w-4 h-4" />}
-                                Save Quoted Prices
-                              </button>
-                              {viewingPo.billingStatus === 'Waiting Bills' && (
+                          {viewingPo.status === 'Confirmed' && (() => {
+                            const allDelivered = poForm.items.length > 0 && poForm.items.every(i => deliveredItems.has(i.id));
+                            return (
+                              <>
+                                <button type="button" onClick={() => updatePoStatus(viewingPo.id, 'Cancelled', viewingPo.poNumber)} className={FOOTER_DANGER} title="Cancel this order. Can't be undone.">Cancel</button>
+                                <button type="button" onClick={saveQuotedPrices} disabled={savingPrices} className={FOOTER_SECONDARY} title="Record the unit prices the supplier quoted.">Update Prices</button>
                                 <button
                                   type="button"
-                                  onClick={() => updateBillingStatus(viewingPo.id, 'Bills Received')}
-                                  className="px-4 py-2 bg-secondary border border-border hover:bg-secondary/80 text-foreground text-sm font-bold rounded-xl transition-colors"
+                                  disabled={!allDelivered}
+                                  onClick={() => updatePoStatus(viewingPo.id, 'Received', viewingPo.poNumber)}
+                                  className={`${FOOTER_PRIMARY} flex items-center gap-1.5 disabled:cursor-not-allowed`}
+                                  title={allDelivered ? 'Add received quantities to stock.' : `Check all ${poForm.items.length} items first.`}
                                 >
-                                  Mark Bills Received
+                                  <Truck weight="duotone" className="w-4 h-4" />
+                                  Receive Products {!allDelivered && `(${deliveredItems.size}/${poForm.items.length})`}
                                 </button>
-                              )}
-                              {(() => {
-                                const allDelivered = poForm.items.length > 0 && poForm.items.every(i => deliveredItems.has(i.id));
-                                return (
-                                  <button
-                                    type="button"
-                                    disabled={!allDelivered}
-                                    onClick={() => updatePoStatus(viewingPo.id, 'Received', viewingPo.poNumber)}
-                                    className={`px-4 py-2 text-white text-sm font-bold rounded-xl transition-all shadow-sm ${
-                                      allDelivered
-                                        ? 'bg-emerald-600 hover:bg-emerald-700 active:scale-95'
-                                        : 'bg-emerald-600/30 cursor-not-allowed text-white/60'
-                                    }`}
-                                    title={allDelivered ? 'Confirm receipt' : `Check all ${poForm.items.length} items first`}
-                                  >
-                                    <span className="flex items-center gap-1.5">
-                                      <Truck weight="duotone" className="w-4 h-4" />
-                                      Receive Products {!allDelivered && `(${deliveredItems.size}/${poForm.items.length})`}
-                                    </span>
-                                  </button>
-                                );
-                              })()}
-                            </>
-                          )}
+                              </>
+                            );
+                          })()}
 
-                          {/* Problem Reported Stage Button */}
                           {viewingPo.status === 'Problem Reported' && (
                             <button
                               type="button"
                               onClick={handleReturnToSupplier}
-                              className="px-4 py-2 bg-brandRed-600 hover:bg-brandRed-700 text-white text-sm font-bold rounded-xl transition-colors shadow-sm active:scale-95"
+                              className={`${FOOTER_PRIMARY} flex items-center gap-1.5`}
+                              title="Return the defective items to the supplier."
                             >
-                              <span className="flex items-center gap-1.5">
-                                <WarningCircle weight="duotone" className="w-4 h-4" />
-                                Send Back to Supplier
-                              </span>
+                              <WarningCircle weight="duotone" className="w-4 h-4" />
+                              Send Back to Supplier
                             </button>
                           )}
 
-                          {/* Received Stage Buttons */}
                           {viewingPo.status === 'Received' && (
-                            <>
-                              {viewingPo.billingStatus === 'Waiting Bills' && (
-                                <button
-                                  type="button"
-                                  onClick={() => updateBillingStatus(viewingPo.id, 'Bills Received')}
-                                  className="px-4 py-2 bg-secondary border border-border hover:bg-secondary/80 text-foreground text-sm font-bold rounded-xl transition-colors"
-                                >
-                                  Mark Bills Received
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => handleDuplicatePo(viewingPo)}
-                                className="px-4 py-2 bg-accent hover:bg-accent/90 text-white text-sm font-bold rounded-xl transition-all shadow-sm active:scale-95 flex items-center gap-1.5"
-                                title="Create a new draft PO with the same supplier and line items"
-                              >
-                                <Copy weight="bold" className="w-4 h-4" />
-                                Reorder / Duplicate PO
-                              </button>
-                            </>
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicatePo(viewingPo)}
+                              className={`${FOOTER_PRIMARY} flex items-center gap-1.5`}
+                              title="Create a new draft PO with the same supplier and line items"
+                            >
+                              <Copy weight="bold" className="w-4 h-4" />
+                              Reorder / Duplicate PO
+                            </button>
                           )}
                         </>
                       )}

@@ -223,6 +223,26 @@ describe('PurchasingModule RFQ and PO behavior', () => {
     expect(updatePurchaseOrderStatus).not.toHaveBeenCalled();
   });
 
+  it('Draft footer offers Send RFQ and RFQ PDF but no Confirm Order or PO PDF', async () => {
+    fetchPurchaseOrders.mockResolvedValueOnce([{ ...confirmedPo, id: 'po-3', poNumber: 'PO-20260805-0003', status: 'Draft' }]);
+    renderPurchasing();
+    fireEvent.click(await screen.findByText('PO-20260805-0003'));
+
+    expect(screen.getByRole('button', { name: /Send RFQ/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /RFQ PDF/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /PO PDF/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Confirm Order/i })).not.toBeInTheDocument();
+  });
+
+  it('puts Mark invoice received in the header, not the footer, for a Waiting Bills Confirmed PO', async () => {
+    renderPurchasing();
+    fireEvent.click(await screen.findByRole('button', { name: /^Purchase Orders$/i }));
+    fireEvent.click(await screen.findByText('PO-20260805-0001'));
+
+    expect(screen.getAllByRole('button', { name: /Mark invoice received/i })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /Mark Bills Received/i })).not.toBeInTheDocument();
+  });
+
   it('sends saved quoted prices through the existing explicit save action', async () => {
     renderPurchasing();
 
@@ -232,12 +252,25 @@ describe('PurchasingModule RFQ and PO behavior', () => {
     const modal = screen.getByText('Confirmed order awaiting bills and receipt checks.').closest('.fixed');
     const modalQueries = within(modal);
     fireEvent.change(modalQueries.getByDisplayValue('25000'), { target: { value: '30000' } });
-    fireEvent.click(modalQueries.getByRole('button', { name: /Save Quoted Prices/i }));
+    fireEvent.click(modalQueries.getByRole('button', { name: /Update Prices/i }));
 
     await waitFor(() => {
       expect(updatePoItemPrices).toHaveBeenCalledWith('po-1', [
         { id: 'item-1', unitPrice: 30000 }
       ]);
+    });
+  });
+
+  it('lets admins record quoted prices while the PO is RFQ Sent', async () => {
+    fetchPurchaseOrders.mockResolvedValueOnce([{ ...confirmedPo, id: 'po-2', poNumber: 'PO-20260805-0002', status: 'RFQ Sent' }]);
+    renderPurchasing();
+    fireEvent.click(await screen.findByText('PO-20260805-0002'));
+
+    fireEvent.change(screen.getByDisplayValue('25000'), { target: { value: '27000' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Quoted Prices/i }));
+
+    await waitFor(() => {
+      expect(updatePoItemPrices).toHaveBeenCalledWith('po-2', [{ id: 'item-1', unitPrice: 27000 }]);
     });
   });
 
