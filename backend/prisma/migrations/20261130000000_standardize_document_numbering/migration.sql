@@ -1,4 +1,5 @@
 -- Standardized document numbering: OEM list, invoice sales channel, line SKU snapshot, SA-YYYYMMDD-#### adjustment numbers.
+-- POS idempotency is the existing Transaction.clientRef (20261110010000_add_transaction_client_ref).
 
 -- Sales channel enum + column. Web checkout invoices have always been WEB-<timestamp>; everything else is POS.
 DO $$ BEGIN
@@ -8,10 +9,6 @@ END $$;
 
 ALTER TABLE "Transaction" ADD COLUMN IF NOT EXISTS "salesChannel" "SalesChannel" NOT NULL DEFAULT 'POS';
 UPDATE "Transaction" SET "salesChannel" = 'WEB' WHERE "invoiceNumber" LIKE 'WEB-%' AND "salesChannel" = 'POS';
-
--- Idempotency token so a retried POS sale returns the existing invoice (the number is no longer client-chosen).
-ALTER TABLE "Transaction" ADD COLUMN IF NOT EXISTS "idempotencyKey" TEXT;
-CREATE UNIQUE INDEX IF NOT EXISTS "Transaction_idempotencyKey_key" ON "Transaction"("idempotencyKey");
 
 -- Part.oemNumbers, seeded from the legacy single oem value.
 ALTER TABLE "Part" ADD COLUMN IF NOT EXISTS "oemNumbers" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
