@@ -36,6 +36,7 @@ export function buildInvoicePdf(tx, { formatCurrency, duplicate = false }) {
   billTo.forEach(([label, v], i) => doc.text(`${label} : ${v}`, MARGIN, 50 + i * 5));
 
   const items = tx.items || [];
+  const lineSum = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const finalY = openTable(doc, {
     startY: billTo.length ? 56 + billTo.length * 5 : 44,
     columns: [
@@ -56,11 +57,13 @@ export function buildInvoicePdf(tx, { formatCurrency, duplicate = false }) {
       formatCurrency(item.price * item.quantity)
     ]) : [emptyRow(6, 'No items on this invoice.')],
     // an invoice with no lines has no meaningful totals (discount alone would print a negative net)
+    // Missing (null) totals fall back to the line sum, like the PO; a saved 0 is kept.
+    // VAT has no fallback: its basis differs by sales channel, so it prints a dash.
     foot: !items.length ? [] : [
-      totalRow(5, 'Subtotal (VATable)', formatCurrency(tx.subtotal), 'single'),
+      totalRow(5, 'Subtotal (VATable)', formatCurrency(tx.subtotal ?? lineSum), 'single'),
       totalRow(5, 'Less: Discount', `-${formatCurrency(tx.discount || 0)}`),
-      totalRow(5, 'VAT (12%)', formatCurrency(tx.taxAmount)),
-      totalRow(5, 'NET TOTAL', formatCurrency(tx.total), 'double', true)
+      totalRow(5, 'VAT (12%)', tx.taxAmount == null ? '—' : formatCurrency(tx.taxAmount)),
+      totalRow(5, 'NET TOTAL', formatCurrency(tx.total ?? lineSum - (tx.discount || 0)), 'double', true)
     ]
   });
 

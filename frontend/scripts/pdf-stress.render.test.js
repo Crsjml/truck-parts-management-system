@@ -97,7 +97,7 @@ add('invoice', 'long-ids', inv(tx({ invoiceNumber: 'INV-2026-000123-ABCDEFGHIJKL
 add('invoice', 'big-money', inv(tx({ items: bigItems, subtotal: 3e12, taxAmount: 3.6e11, discount: 99999999.99, total: 3.36e12 })));
 add('invoice', 'many-rows', inv(tx({ items: items(160) })));
 add('invoice', 'empty', inv(tx({ items: [] })));
-add('invoice', 'minimal-nulls', inv({ items: [item(1)], subtotal: 0, taxAmount: 0, total: 0 }));
+add('invoice', 'minimal-nulls', inv({ items: [item(1)], subtotal: null, taxAmount: null, total: null }));
 add('invoice', 'charset', inv(tx({ customerName: CHARSET, paymentMethod: 'CHEQUE', chequeNumber: 'CHQ-1', chequeBank: CHARSET, items: items(2, { name: CHARSET }) }), pesoIntl));
 add('invoice', 'cheque-long', inv(tx({ paymentMethod: 'CHEQUE', chequeNumber: LONGID, chequeBank: LONG })));
 

@@ -44,3 +44,20 @@ describe('buildInvoicePdf invoice number', () => {
     expect(allText()).not.toMatch(/INV-\d{8}-\d{4}/);
   });
 });
+
+describe('buildInvoicePdf totals fallback', () => {
+  beforeEach(() => { printed.length = 0; });
+
+  it('falls back to the line sum when saved totals are missing', () => {
+    buildInvoicePdf({ ...baseTx, subtotal: null, taxAmount: null, total: undefined, discount: 100 }, { formatCurrency });
+    expect(printed).toContain('PHP 1700.00');  // subtotal = 850 x 2
+    expect(printed).toContain('PHP 1600.00');  // net = line sum - discount
+    expect(printed).toContain('—');            // VAT is not invented
+    expect(printed).not.toContain('PHP 0.00');
+  });
+
+  it('keeps saved zero totals as zero', () => {
+    buildInvoicePdf({ ...baseTx, subtotal: 0, taxAmount: 0, total: 0 }, { formatCurrency });
+    expect(printed.filter((t) => t === 'PHP 0.00').length).toBeGreaterThanOrEqual(3);
+  });
+});
