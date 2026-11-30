@@ -742,7 +742,7 @@ export default function PurchasingModule({ onAddLog, parts, onPartsUpdated, tran
       setPurchaseOrders(prev => prev.map(p => p.id === id ? updated : p));
       setViewingPo(updated);
       setPoForm(getPoFormFromOrder(updated));
-      onAddLog('purchasing', `PO ${poNumber} → ${status}`);
+      onAddLog('purchasing', `PO ${poNumber} → ${status}`, status === 'Received' ? { persisted: true } : null);
       if (status === 'Received') {
         if (onPartsUpdated) onPartsUpdated();
         const itemCount = updated?.items?.length || 0;

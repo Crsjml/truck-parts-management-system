@@ -354,7 +354,7 @@ export default function App() {
     if (result.ok) {
       setParts((prev) => prev.map((part) => (part.id === id ? result.part : part)));
       if (updatedData.adjustmentReason) {
-        addLog('stock', `Stock adjusted for '${result.part.name}': ${partBefore?.stock ?? 0} → ${result.part.stock} (reason: ${updatedData.adjustmentReason})`, { sku: result.part.sku });
+        addLog('stock', `Stock adjusted for '${result.part.name}': ${partBefore?.stock ?? 0} → ${result.part.stock} (reason: ${updatedData.adjustmentReason})`, { sku: result.part.sku, persisted: true });
       } else {
         addLog('stock', `Part item (ID: ${id}) SKU '${result.part.sku}' details updated.`, { sku: result.part.sku });
       }

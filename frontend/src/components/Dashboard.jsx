@@ -10,6 +10,9 @@ export default function Dashboard({ parts, transactions, logs, setPage, setSelec
   const { formatCurrency, formatCompactCurrency, displayCurrency, formatBaseCurrency, formatCompactBaseCurrency } = useSettings();
   
   const [authLogs, setAuthLogs] = useState([]);
+  // Persisted stock adjustments + received POs so the feed survives a reload.
+  const [adjustments, setAdjustments] = useState([]);
+  const [receivedPos, setReceivedPos] = useState([]);
   const [severityFilter, setSeverityFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [watchlistPage, setWatchlistPage] = useState(1);
@@ -30,6 +33,10 @@ export default function Dashboard({ parts, transactions, logs, setPage, setSelec
     };
 
     fetchLogs();
+
+    // Permission-gated; a 403 just leaves that source out of the feed.
+    apiGet('/api/parts/adjustments/all').then(({ ok, data }) => ok && Array.isArray(data) && setAdjustments(data)).catch(() => {});
+    apiGet('/api/purchase-orders').then(({ ok, data }) => ok && Array.isArray(data) && setReceivedPos(data.filter(po => po.status === 'Received'))).catch(() => {});
 
     channel = supabase.channel('public:AuthLog')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'AuthLog' }, (payload) => {
@@ -496,7 +503,21 @@ export default function Dashboard({ parts, transactions, logs, setPage, setSelec
               {(() => {
                 const formatPaymentMethod = (pm) => String(pm || 'Cash').replace('_', ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
                 const combinedLogs = [
-                  ...logs.filter(l => l.type !== 'auth'), // Remove frontend auth logs if any remain
+                  ...logs.filter(l => l.type !== 'auth' && !l.meta?.persisted), // persisted ones come from the DB below
+                  ...adjustments.map(a => ({
+                    id: `sa-${a.id}`,
+                    timestamp: a.createdAt,
+                    type: 'stock',
+                    meta: { sku: a.part?.sku },
+                    message: `Stock adjusted for '${a.part?.name ?? 'part'}': ${a.oldStock} → ${a.newStock} (reason: ${a.reason}) [${a.adjustmentNumber}]`
+                  })),
+                  // ponytail: StockAdjustment/PurchaseOrder store no acting user, so no actor shown; needs a schema column.
+                  ...receivedPos.map(po => ({
+                    id: `po-${po.id}`,
+                    timestamp: po.updatedAt,
+                    type: 'purchasing',
+                    message: `${po.poNumber} received${po.supplier?.name ? ` from ${po.supplier.name}` : ''}`
+                  })),
                   ...authLogs.map(al => ({
                     id: `al-${al.id}`,
                     timestamp: al.createdAt,
@@ -507,7 +528,7 @@ export default function Dashboard({ parts, transactions, logs, setPage, setSelec
                     id: `tx-${tx.id}`,
                     timestamp: tx.transactionDate || tx.createdAt,
                     type: 'sale',
-                    message: `Sale completed for ${tx.customerName || 'Walk-in'} (${tx.items?.length ?? 0} item${(tx.items?.length ?? 0) === 1 ? '' : 's'}, ${formatBaseCurrency(tx.total)}) via ${formatPaymentMethod(tx.paymentMethod)} [${tx.invoiceNumber}]`
+                    message: `Sale completed for ${tx.customerName || 'Walk-in'} (${tx.items?.length ?? 0} item${(tx.items?.length ?? 0) === 1 ? '' : 's'}, ${formatBaseCurrency(tx.total)}) via ${formatPaymentMethod(tx.paymentMethod)}${tx.processedBy ? ` by ${tx.processedBy}` : ''} [${tx.invoiceNumber}]`
                   }))
                 ].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)).slice(0, 20);
 
