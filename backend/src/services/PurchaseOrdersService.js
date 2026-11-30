@@ -84,6 +84,16 @@ const withPaymentStatus = (po, today) => ({
   paymentStatus: getPaymentStatus(po, today)
 });
 
+// Draft -> RFQ Sent -> Confirmed -> Received; no skipping. Problem Reported / Returned to Supplier
+// are set by reportItemProblem / resolve / return flows, so only Cancelled is manual from there.
+const PO_TRANSITIONS = {
+  Draft: ['RFQ Sent', 'Confirmed', 'Cancelled'],
+  'RFQ Sent': ['Confirmed', 'Cancelled'],
+  Confirmed: ['Received', 'Cancelled'],
+  'Problem Reported': ['Cancelled'],
+  'Returned to Supplier': ['Cancelled']
+};
+
 class PurchaseOrdersService {
   async generatePONumber() {
     const date = new Date();
@@ -138,6 +148,10 @@ class PurchaseOrdersService {
       // Prevent moving backwards from terminal states
       if (po.status === 'Received' || po.status === 'Cancelled') {
         throw new Error(`Cannot change status of a ${po.status} order.`);
+      }
+
+      if (!PO_TRANSITIONS[po.status]?.includes(status)) {
+        throw new Error(`Cannot move a ${po.status} order to ${status}.`);
       }
 
       // Stock increment and base price (procurement cost) update on Received

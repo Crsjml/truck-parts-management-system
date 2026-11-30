@@ -30,7 +30,7 @@ describe('PurchaseOrdersService.updatePOStatus (regression)', () => {
   const po = { id: 'po-1', status: 'Draft', confirmationDate: null, items: [{ partId: 'p1', quantity: 3, unitPrice: 50 }] };
 
   it('adds stock and updates the base cost when an order is Received', async () => {
-    repo.__tx = makeTx(po);
+    repo.__tx = makeTx({ ...po, status: 'Confirmed' });
     await service.updatePOStatus('po-1', 'Received');
     expect(repo.__tx.part.update).toHaveBeenCalledWith({
       where: { id: 'p1' },
@@ -48,6 +48,28 @@ describe('PurchaseOrdersService.updatePOStatus (regression)', () => {
   it('refuses to change a terminal order', async () => {
     repo.__tx = makeTx({ ...po, status: 'Received' });
     await expect(service.updatePOStatus('po-1', 'Cancelled')).rejects.toThrow(/Cannot change status of a Received order/);
+  });
+
+  it.each([
+    ['Draft', 'Received'],
+    ['RFQ Sent', 'Received'],
+    ['Problem Reported', 'Received'],
+    ['Confirmed', 'Draft'],
+    ['Draft', 'Bogus']
+  ])('rejects the %s -> %s transition without touching stock', async (from, to) => {
+    repo.__tx = makeTx({ ...po, status: from });
+    await expect(service.updatePOStatus('po-1', to)).rejects.toThrow(/Cannot move/);
+    expect(repo.__tx.part.update).not.toHaveBeenCalled();
+    expect(repo.__tx.purchaseOrder.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Draft', 'RFQ Sent'], ['Draft', 'Confirmed'], ['Draft', 'Cancelled'],
+    ['RFQ Sent', 'Confirmed'], ['RFQ Sent', 'Cancelled'],
+    ['Confirmed', 'Received'], ['Confirmed', 'Cancelled']
+  ])('allows %s -> %s', async (from, to) => {
+    repo.__tx = makeTx({ ...po, status: from });
+    await expect(service.updatePOStatus('po-1', to)).resolves.toMatchObject({ status: to });
   });
 
   it('reports a missing order', async () => {
