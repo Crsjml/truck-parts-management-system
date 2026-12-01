@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowsIn, ArrowsOut } from '@phosphor-icons/react';
+import { ArrowsIn, ArrowsOut, Receipt } from '@phosphor-icons/react';
 import { useSettings } from '../context/SettingsContext';
 import { lookupCustomers, verifyOverridePin } from '../authStore';
 import PosCatalogPanel from './pos/PosCatalogPanel';
 import PosCart from './pos/PosCart';
 import PosCheckoutPane from './pos/PosCheckoutPane';
 import PosSaleComplete from './pos/PosSaleComplete';
+import PosReceiptHistory from './pos/PosReceiptHistory';
 import { buildInvoicePdf } from '../utils/invoicePdf';
 import { toSellingPrice, computePosTotals, VAT_RATE } from '../utils/posMoney';
 
-export default function TransactionPOS({ parts, onCheckout }) {
+export default function TransactionPOS({ parts, onCheckout, transactions = [] }) {
   const { formatBaseCurrency, formatPdfBaseCurrency, formatCurrency, displayCurrency, getMarkupFactor } = useSettings();
 
   const [cart, setCart] = useState([]);
@@ -19,6 +20,7 @@ export default function TransactionPOS({ parts, onCheckout }) {
   const [submitting, setSubmitting] = useState(false);
   const [discount, setDiscount] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const posContainerRef = useRef(null);
   const searchInputRef = useRef(null);
@@ -229,6 +231,15 @@ export default function TransactionPOS({ parts, onCheckout }) {
           </span>
         </div>
 
+        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setHistoryOpen(true)}
+          aria-label="Open past receipts"
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-secondary text-xs font-bold text-foreground hover:bg-secondary/80 ${pressable}`}
+        >
+          <Receipt weight="bold" className="w-4 h-4" /> Past Receipts
+        </button>
         <button
           type="button"
           onClick={toggleFullscreen}
@@ -245,7 +256,19 @@ export default function TransactionPOS({ parts, onCheckout }) {
             </>
           )}
         </button>
+        </div>
       </div>
+
+      {/* Not mounted while the sale-complete card shows, so only one #pos-thermal-receipt exists. */}
+      {!lastTx && (
+        <PosReceiptHistory
+          open={historyOpen}
+          onClose={() => setHistoryOpen(false)}
+          transactions={transactions}
+          formatCurrency={formatBaseCurrency}
+          onDownloadInvoice={(tx) => buildInvoicePdf(tx, { formatCurrency: formatPdfBaseCurrency, displayCurrency, duplicate: true })}
+        />
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-5 items-stretch flex-1 min-h-0">
         <div className="xl:col-span-3 h-full min-h-0">

@@ -77,7 +77,7 @@ export default function PosReceipt({ tx, formatCurrency }) {
         </div>
 
         <div className="py-2 border-t border-b border-dashed border-black my-2 text-[10px] space-y-0.5">
-          <p><strong>Payment:</strong> {safe(tx.paymentMethod)}</p>
+          <p><strong>Payment:</strong> {safe(tx.paymentMethod) || '—'}</p>
           {tx.paymentMethod === 'CASH' && tx.amountTendered != null && (
             <>
               <p>Tendered: {formatCurrency(tx.amountTendered)}</p>

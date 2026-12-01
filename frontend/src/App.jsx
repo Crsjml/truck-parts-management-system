@@ -761,7 +761,7 @@ export default function App() {
                   />
                 )}
 
-                {page === 'pos' && <TransactionPOS parts={parts} onCheckout={handleCheckout} />}
+                {page === 'pos' && <TransactionPOS parts={parts} transactions={transactions} onCheckout={handleCheckout} />}
 
                 {page === 'analytics' && <Analytics parts={parts} transactions={transactions} showToast={showToast} />}
                 {page === 'categories' && <CategoryManagement onAddLog={addLog} />}
